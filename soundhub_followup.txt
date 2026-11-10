@@ -1,0 +1,12 @@
+Sì. Anzi, secondo me SoundHub dovrebbe essere un sistema generale per creare atmosfere, non un'app con una modalità Natale e una modalità D&D.
+
+L'idea è avere un unico motore che coordina musica, effetti sonori, luci e zone della casa. Natale e D&D diventano semplicemente raccolte di contenuti e configurazioni, senza logiche speciali nel codice.
+
+Io lo strutturerei attorno a quattro concetti:
+- Libreria: brani, playlist, effetti sonori e, in futuro, animazioni luminose.
+- Scene: configurazioni salvate che combinano musica, volumi, luci ed effetti. Per esempio Camino acceso, Foresta notturna o Cena di Natale.
+- Automazioni: regole come «quando arriva un basso intenso, fai pulsare le luci», oppure «quando attivo questa scena, sfuma la musica precedente».
+- Zone: casse e dispositivi luminosi controllabili individualmente o in gruppo.
+La distinzione importante è questa: una scena descrive cosa deve succedere, non a quale occasione appartiene. Potrà avere tag come natale, fantasy, relax o horror, ma questi servono solo a organizzarla nell'interfaccia.
+
+Eviterei anche un'interfaccia con due sezioni separate «Natale» e «D&D»: farei un'unica dashboard con playlist, soundboard, scene, controlli per zona e luci WLED.
