@@ -1,0 +1,214 @@
+{
+  "Asset": {
+    "id": "asset-rain",
+    "title": "Pioggia",
+    "kind": "ambience",
+    "original_filename": "rain.ogg",
+    "storage_key": "originals/generated.ogg",
+    "checksum_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "metadata": {
+      "artist": "Original language"
+    },
+    "tags": [
+      "rain"
+    ],
+    "status": "ready",
+    "variants": [],
+    "error_code": null
+  },
+  "PlaylistEntry": {
+    "id": "entry-1",
+    "asset_id": "asset-rain"
+  },
+  "Playlist": {
+    "id": "playlist-1",
+    "entries": [
+      {
+        "id": "entry-1",
+        "asset_id": "asset-rain"
+      },
+      {
+        "id": "entry-2",
+        "asset_id": "asset-rain"
+      }
+    ],
+    "name": "Evening"
+  },
+  "Layer": {
+    "id": "layer-1",
+    "asset_id": "asset-rain",
+    "role": "ambience",
+    "gain": 0.5,
+    "loop": true,
+    "fade_in_ms": 0,
+    "fade_out_ms": 0
+  },
+  "Binding": {
+    "id": "binding-1",
+    "asset_id": "asset-rain",
+    "label": "Rain",
+    "gain": 0.7,
+    "retrigger": "overlap"
+  },
+  "ReceiverVolume": {
+    "device_id": "device-1",
+    "volume_percent": 50,
+    "muted": false
+  },
+  "Scene": {
+    "id": "scene-1",
+    "title": "Rain",
+    "tags": [
+      "weather"
+    ],
+    "music": {
+      "source_kind": "playlist",
+      "source_id": "playlist-1",
+      "gain": 0.7,
+      "loop": true,
+      "shuffle": false,
+      "crossfade_seconds": 0,
+      "loop_mode": "playlist"
+    },
+    "layers": [],
+    "bindings": [],
+    "transition_ms": 250,
+    "receiver_overrides": [],
+    "mix": {
+      "master_gain": 1,
+      "music_gain": 1,
+      "effects_gain": 1,
+      "ambience_gain": 1
+    }
+  },
+  "Capabilities": {
+    "volume": true,
+    "mute": true,
+    "grouping": true,
+    "synchronized_playback": true,
+    "sample_formats": [
+      "s16le/48000/2"
+    ],
+    "latency_reporting": "none"
+  },
+  "Device": {
+    "id": "device-1",
+    "adapter_id": "distribution-primary",
+    "title": "Receiver",
+    "zone_id": "zone-1",
+    "capabilities": {
+      "volume": true,
+      "mute": true,
+      "grouping": true,
+      "synchronized_playback": true,
+      "sample_formats": [
+        "s16le/48000/2"
+      ],
+      "latency_reporting": "none"
+    },
+    "configured_volume_percent": 50,
+    "configured_muted": false
+  },
+  "Zone": {
+    "id": "zone-1",
+    "title": "Living room"
+  },
+  "ImportJob": {
+    "id": "import-1",
+    "asset_id": "asset-rain",
+    "status": "ready",
+    "error_code": null,
+    "attempt": 1
+  },
+  "Command": {
+    "protocol_version": 1,
+    "command_id": "command-1",
+    "sequence": 1,
+    "type": "trigger_effect",
+    "payload": {
+      "asset_id": "asset-rain",
+      "gain": 0.7
+    }
+  },
+  "CommandResult": {
+    "protocol_version": 1,
+    "engine_instance_id": "engine-1",
+    "revision": 1,
+    "command_id": "command-1",
+    "sequence": 1,
+    "status": "accepted",
+    "code": null,
+    "sample_position": null
+  },
+  "Session": {
+    "id": "session-1",
+    "selected_scene_id": null,
+    "dirty": false,
+    "status": "idle",
+    "music_entry_id": null,
+    "music_position_samples": 0,
+    "master_gain": 1,
+    "layers": [],
+    "bindings": [],
+    "active_effect_ids": [],
+    "pending_scene_command_id": null,
+    "music_queue": [],
+    "current_queue_entry_id": null,
+    "loop": "off",
+    "shuffle": false,
+    "crossfade_seconds": 0,
+    "music_error": null,
+    "mix": {
+      "master_gain": 1,
+      "music_gain": 1,
+      "effects_gain": 1,
+      "ambience_gain": 1
+    },
+    "mix_peak": 0,
+    "mix_error": null,
+    "music_source_gain": 1
+  },
+  "Snapshot": {
+    "protocol_version": 1,
+    "engine_instance_id": "engine-1",
+    "revision": 0,
+    "sample_position": 0,
+    "session": {
+      "id": "session-1",
+      "selected_scene_id": null,
+      "dirty": false,
+      "status": "idle",
+      "music_entry_id": null,
+      "music_position_samples": 0,
+      "master_gain": 1,
+      "layers": [],
+      "bindings": [],
+      "active_effect_ids": [],
+      "pending_scene_command_id": null,
+      "music_queue": [],
+      "current_queue_entry_id": null,
+      "loop": "off",
+      "shuffle": false,
+      "crossfade_seconds": 0,
+      "music_error": null,
+      "mix": {
+        "master_gain": 1,
+        "music_gain": 1,
+        "effects_gain": 1,
+        "ambience_gain": 1
+      },
+      "mix_peak": 0,
+      "mix_error": null,
+      "music_source_gain": 1
+    },
+    "transport_status": "unavailable",
+    "device_states": [],
+    "last_sequence": 0
+  },
+  "Mix": {
+    "master_gain": 1,
+    "music_gain": 1,
+    "effects_gain": 1,
+    "ambience_gain": 1
+  }
+}

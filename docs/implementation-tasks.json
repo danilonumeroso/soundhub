@@ -1,0 +1,400 @@
+{
+  "baseline": "2026-11-10",
+  "source": "IMPLEMENTATION_GUIDE.md",
+  "tasks": [
+    {
+      "id": "SH-001",
+      "title": "Establish repository scaffolding and development checks",
+      "stage": "0",
+      "owner": "Luna",
+      "depends_on": [],
+      "hardware": "None",
+      "scope": "Create minimal FastAPI and React/TypeScript/Vite projects, validated configuration, .env.example, data/build/secret exclusions, README and reproducible development/check commands. Provide truthful API health and an Italian application shell. Record actually tested dependency versions; avoid unused modules.",
+      "acceptance": [
+        "Clean development setup starts API and UI; health accurately reports unavailable integrations.",
+        "Backend/frontend checks and production frontend build run through documented commands; no secrets or media enter Git."
+      ]
+    },
+    {
+      "id": "SH-002",
+      "title": "Prepare read-only Raspberry preflight and installation decision",
+      "stage": "0",
+      "owner": "Sol",
+      "depends_on": [],
+      "hardware": "Script/checklist unblocked; target evidence requires Raspberry access",
+      "scope": "Provide non-destructive inspection script and evidence template for OS, architecture, RAM, storage, network, services, runtimes and receiver availability. Verify actual Snapserver package/build compatibility when target is accessible. Record native systemd preference and concrete installation plan before service changes. Do not assume development computer is Raspberry or purchase hardware.",
+      "acceptance": [
+        "Script is syntax-checked and contains no installation or destructive actions.",
+        "Target evidence distinguishes unknown from measured values and identifies a receiver test path. Plan names accounts, paths, ports, permissions, verified versions and rollback; target verification stays blocked until access exists."
+      ]
+    },
+    {
+      "id": "SH-003",
+      "title": "Freeze domain, API and engine protocol contracts",
+      "stage": "0",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-001"
+      ],
+      "hardware": "None",
+      "scope": "Define versioned schemas, OpenAPI examples and shared fixtures for assets, ordered duplicate playlist entries, scenes/layers/bindings, sessions, devices, zones and imports. Specify saved/runtime separation, one coordinating backend, shared stereo mix, receiver volume controls, command status/order/deduplication and bounded queues. Limits remain configurable pending measurements. Freeze provider-neutral PCM distribution and receiver discovery/control ports, stable core IDs, explicit capabilities and unsupported-operation behavior; Snapcast-specific identities/FIFO remain adapter-private. Android phones are available but unverified.",
+      "acceptance": [
+        "Contracts cover accepted/applied/rejected/failed and uncertain effect outcomes, engine instance/revision snapshots, retry safety and scene supersession.",
+        "Sol reviews freeze before dependent Luna work; later changes update fixtures and consumers together. Files/modules and ownership are documented."
+      ]
+    },
+    {
+      "id": "SH-004",
+      "title": "Build separate engine process and bounded command channel",
+      "stage": "1",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-003"
+      ],
+      "hardware": "None for software tests",
+      "scope": "Implement runnable engine and Unix-domain newline-delimited JSON command/event protocol. Keep asynchronous readers/writers outside mix loop; validate versions, bound queues and recent command IDs, serialize admission and emit snapshots. Backend reconnects without resetting engine; engine restart is idle.",
+      "acceptance": [
+        "Integration tests cover saturation, malformed messages, duplicate IDs, ordering, shutdown, backend reconnect and engine restart.",
+        "Unacknowledged effects are never blindly replayed; engine state reports uncertain outcomes. No SQLite or remote APIs enter critical mix loop."
+      ]
+    },
+    {
+      "id": "SH-005",
+      "title": "Implement PCM prototype and fault-tolerant FIFO transport",
+      "stage": "1",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-004"
+      ],
+      "hardware": "Local FIFO tests unblocked; target performance unverified",
+      "scope": "Implement test signal/prepared effect, 48 kHz stereo float32 mixing and s16le output, sample counter, monotonic pacing and idle silence. Assign FIFO ownership/restrictive permissions; bound transport memory. Handle missing/slow reader, partial writes, broken pipe and shutdown. Sustained failure freezes session after configured grace, drops stale output/effects and requires explicit resume. Keep the engine PCM sink provider-neutral; Snapcast-specific s16le conversion/FIFO lifecycle belongs to its distribution adapter.",
+      "acceptance": [
+        "Numerical tests verify output format/sample progression.",
+        "Fault tests cover startup without reader, slow/partial writes, disconnection, restart and shutdown with bounded memory; recovery emits no backlog or autoplay."
+      ]
+    },
+    {
+      "id": "SH-006",
+      "title": "Implement Snapcast adapter and minimal trigger interface",
+      "stage": "1",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-003",
+        "SH-005"
+      ],
+      "hardware": "Fake-server tests unblocked; installed Snapserver needed for real configuration",
+      "scope": "Implement JSON-RPC connectivity/status/reconnect and PCM stream configuration, with minimal Italian trigger/status page. Restrict control exposure. Distinguish engine-applied command from audible output. Record supported server version only after installation validation; no invented ARM image support. Implement Snapcast behind the frozen distribution and receiver-control ports; keep native identities/grouping private, advertise verified capabilities and reject unsupported controls.",
+      "acceptance": [
+        "Fake-server tests cover unavailable server, reconnect, malformed responses and client/group changes; browser command reaches engine.",
+        "Installed Snapserver configuration is validated before compatibility claims; real playback remains SH-007 gate."
+      ]
+    },
+    {
+      "id": "SH-007",
+      "title": "Validate one-receiver audio path and responsiveness",
+      "stage": "1 hardware gate",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-002",
+        "SH-006"
+      ],
+      "hardware": "Blocked until Raspberry, compatible receiver and audible output are available",
+      "scope": "Execute concrete installation plan and smallest physical signal/effect pipeline. Record receiver/software/network/output connection, versions and buffer settings. Measure physical click-to-audible median/p95 and limitations; test shutdown and Snapserver recovery. Reassess transport before investing in full interface if responsiveness fails. Android smartphones are available as initial candidate receivers; models, Android/client versions and actual output require verification.",
+      "acceptance": [
+        "Publish measured audible output/recovery evidence, CPU/RAM observations and user listening feedback.",
+        "Approximately 100\u2013150 ms is only preliminary target, not guaranteed requirement. Mocks cannot close gate; unacceptable latency produces a concrete revised decision."
+      ]
+    },
+    {
+      "id": "SH-008",
+      "title": "Implement SQLite persistence and reference-safe CRUD",
+      "stage": "2",
+      "owner": "Luna",
+      "depends_on": [
+        "SH-003"
+      ],
+      "hardware": "None",
+      "scope": "Implement SQLAlchemy/Alembic definitions and services for assets, ordered playlists, scenes/layers/bindings, zones/devices and import jobs. Preserve original metadata/languages; runtime cursors stay in memory. Enforce references and transaction safety; expose agreed CRUD endpoints without redesigning engine behavior.",
+      "acceptance": [
+        "Fresh/upgrade migrations and persistence restart tests pass; duplicate playlist entries/order round-trip.",
+        "Referenced asset deletion returns useful conflicts; failed transactions roll back. Sol reviews migrations with data-loss risk."
+      ]
+    },
+    {
+      "id": "SH-009",
+      "title": "Build bounded media import and evictable cache pipeline",
+      "stage": "2",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-008"
+      ],
+      "hardware": "Software fixtures unblocked; target load in SH-016",
+      "scope": "Preserve uploads using generated filenames; bound upload/content/path validation and ffprobe/FFmpeg time/resources. Run one bounded background worker, persist jobs, atomically publish variants and recover interrupted work. Bound regenerable cache and preserve in-use entries/original uploads. Avoid expanding whole library into PCM.",
+      "acceptance": [
+        "MP3/WAV/OGG fixtures import; traversal, invalid media, interrupted upload/job, timeout and storage exhaustion fail safely.",
+        "Use subprocess argument arrays; ready/failed jobs survive restart and emit status. Cache eviction protects active resources and originals."
+      ]
+    },
+    {
+      "id": "SH-010",
+      "title": "Implement bounded music sources and playlist playback",
+      "stage": "2",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-005",
+        "SH-009"
+      ],
+      "hardware": "None for deterministic tests",
+      "scope": "Add bounded decoder/read-ahead workers, music play/pause/seek/next, loop/shuffle and two music voices for crossfade. Engine owns completion; browser never advances playlist. Surface decoder failures and underruns without blocking mix loop or unbounded buffers.",
+      "acceptance": [
+        "Three-track playlist loops; deterministic tests check shuffle, seek, end, pause and crossfade against sample positions.",
+        "Closing browser preserves playback. Missing/failed media surfaces explicit state; pause_music leaves other groups active once implemented."
+      ]
+    },
+    {
+      "id": "SH-011",
+      "title": "Implement synchronized browser state and authenticated local control",
+      "stage": "2",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-003",
+        "SH-004",
+        "SH-008"
+      ],
+      "hardware": "None",
+      "scope": "Implement HTTP orchestration, bounded WebSocket events, subscription snapshots, revision/instance gap detection and polling fallback. Add authenticated local sessions, credentials, same-origin UI/API, WebSocket origin checks and mutation protection. Keep secrets out of bundles/logs; document acknowledgments/import/scene failures in OpenAPI.",
+      "acceptance": [
+        "Two browsers share ordered state; reconnect/gaps/restarts recover snapshots. Pending/applied/failed/uncertain outcomes differ.",
+        "Tests cover unauthorized mutation, rejected origins, expired sessions and connection loss. Telemetry is bounded/aggregated, not every block."
+      ]
+    },
+    {
+      "id": "SH-012",
+      "title": "Build library, playlist and shared player interface",
+      "stage": "2",
+      "owner": "Luna",
+      "depends_on": [
+        "SH-009",
+        "SH-010",
+        "SH-011"
+      ],
+      "hardware": "None; audible playback separately gated",
+      "scope": "Implement Italian upload/search/kind filters, import progress/failures, playlist ordering/loop/shuffle and player progress/seek/next/music pause/master gain/session stop. Follow published API types with pending/disconnected states; retain user metadata language. Progress interpolation is display-only.",
+      "acceptance": [
+        "Focused UI tests cover import failure, playlist editing and reconnect; two browsers show consistent three-track playlist state.",
+        "Touch/keyboard controls work; browser does not determine track completion or claim audible success from acknowledgment."
+      ]
+    },
+    {
+      "id": "SH-013",
+      "title": "Implement ambience, overlapping effects and peak protection",
+      "stage": "3",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-010"
+      ],
+      "hardware": "Numeric tests unblocked; listening/load in SH-016",
+      "scope": "Add independently looping ambience, preloaded effects, per-source gain, fades, click-resistant loop boundaries, finite voice/preload limits and deliberate peak protection. No FFmpeg per ready-effect trigger. Reject excess effects visibly without stopping music/ambience. Define distinct pause_music, stop_effects and stop_session behavior.",
+      "acceptance": [
+        "Numerical tests check summation, gains, peak protection, fades, loop boundaries and admission.",
+        "Five concurrent effect voices run alongside music/ambience; distinct clicks get distinct IDs. Stop effects preserves music/ambience; pause preserves effects/ambience; session stop fades all."
+      ]
+    },
+    {
+      "id": "SH-014",
+      "title": "Build soundboard, ambience controls and licensed demo content",
+      "stage": "3",
+      "owner": "Luna",
+      "depends_on": [
+        "SH-012",
+        "SH-013"
+      ],
+      "hardware": "None for interface/assets",
+      "scope": "Add Italian responsive effect grid, labels/order/gain/retrigger bindings, active/rejected feedback, ambience controls and distinct stop controls. Supply five redistributable or user-provided effects with provenance/license documentation. Organize sample content with general tags, not special product modes.",
+      "acceptance": [
+        "UI tests cover unready effects, overlapping triggers, voice-limit rejection and disconnection; touch targets/focus remain usable.",
+        "Five demo effects have permission/attribution, or a documented user-asset setup path; no unlicensed bundled media."
+      ]
+    },
+    {
+      "id": "SH-015",
+      "title": "Implement prepared scene transitions and session overrides",
+      "stage": "4",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-008",
+        "SH-011",
+        "SH-013"
+      ],
+      "hardware": "None for state-machine tests",
+      "scope": "Implement scene music/playlist, ambience, bindings, tags, fades and optional receiver-volume overrides. Prepare required assets before block-boundary transition; latest pending request supersedes earlier ones. Fade old effects by default. Keep live dirty state separate from saved scene and require explicit save.",
+      "acceptance": [
+        "Two scenes switch music/ambience coherently; missing/unready assets preserve current session; rapid requests never apply stale transitions.",
+        "Runtime edits do not overwrite saved definition; backend reconnect restores actual snapshot; engine restart stays idle. Zone overrides never change shared routing."
+      ]
+    },
+    {
+      "id": "SH-016",
+      "title": "Benchmark full mixer on Raspberry and select measured limits",
+      "stage": "3/4 hardware gate",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-007",
+        "SH-009",
+        "SH-013",
+        "SH-015"
+      ],
+      "hardware": "Blocked on actual Raspberry and one receiver/output",
+      "scope": "Run music, ambience, five effects and simultaneous imports; measure latency, underruns, CPU/RAM/temperature, queues and storage. Listen for clipping/fade/loop artifacts. Choose block size, decoder strategy and voice/preload/cache/transport limits from evidence; replace NumPy prototype if unsuitable.",
+      "acceptance": [
+        "Publish reproducible procedure, actual measurements/settings and limitations in docs/audio-measurements.md, including unloaded/loaded median/p95 and listening feedback.",
+        "Resource defaults and retain/replace decision are explicit; no mock-only success claims."
+      ]
+    },
+    {
+      "id": "SH-017",
+      "title": "Build scene dashboard and complete accessible Italian interface",
+      "stage": "4",
+      "owner": "Luna",
+      "depends_on": [
+        "SH-014",
+        "SH-015"
+      ],
+      "hardware": "None for interface checks",
+      "scope": "Add general atmosphere dashboard, scene CRUD/tags/activation, live overrides/save and preparation/superseded/failure feedback. Complete dark mobile/desktop navigation, keyboard/focus behavior, meaningful Italian errors and empty states. Christmas and D&D are content tags, not separate modes.",
+      "acceptance": [
+        "Browser checks cover two scenes, failed preparation, rapid requests, dirty/save, small screens, keyboard and two-browser reconnect.",
+        "Interface-owned text is Italian; implementation/docs remain English; user titles/tags retain their language. Layout/software acceptance is independent of hardware; audible responsiveness acceptance remains in SH-007 and SH-020."
+      ]
+    },
+    {
+      "id": "SH-018",
+      "title": "Implement logical zones, device membership and receiver controls",
+      "stage": "5",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-006",
+        "SH-008",
+        "SH-011"
+      ],
+      "hardware": "Fake-server tests unblocked; physical two-zone checks SH-020",
+      "scope": "Persist zones/membership and reconcile Snapcast identities/groups/streams without assuming one zone equals one group. Add independent receiver volume/mute and Italian online/offline UI, reconnect reconciliation and visible failures. Every zone receives same shared stereo mix; receiver loss cannot stop remaining outputs. Keep device/zone models and UI protocol-neutral; use adapter capabilities and stable SoundHub identities, with no synchronization guarantee across heterogeneous protocols.",
+      "acceptance": [
+        "Tests cover grouping, offline/stale devices, volume errors and reconnect configured volume.",
+        "Membership survives restart; UI distinguishes receiver volume from master gain; no independent room routing."
+      ]
+    },
+    {
+      "id": "SH-019",
+      "title": "Package native deployment, diagnostics and maintenance",
+      "stage": "5",
+      "owner": "Luna",
+      "depends_on": [
+        "SH-002",
+        "SH-011",
+        "SH-018"
+      ],
+      "hardware": "Templates/docs unblocked; installation/reboot needs Raspberry",
+      "scope": "Provide systemd units, idempotent setup/update, dedicated accounts, runtime paths/FIFO access and ordering. Serve compiled UI/API together; rotate structured logs and separate API/engine/import/FIFO/Snapserver health. Document consistent SQLite/media/config backup/restore, updates/rollback and troubleshooting. Android setup is optional and version compatibility must be verified. Show concrete target plan before service changes.",
+      "acceptance": [
+        "Local configuration/script checks and isolated consistent backup/restore test pass; privileges reviewed by Sol.",
+        "Docs distinguish executed results from target-unverified steps; target installation/reboot stays open in SH-020. No unsupported ARM, Docker or receiver claims."
+      ]
+    },
+    {
+      "id": "SH-020",
+      "title": "Validate two zones, four-hour operation and release readiness",
+      "stage": "5 release hardware gate",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-016",
+        "SH-017",
+        "SH-018",
+        "SH-019"
+      ],
+      "hardware": "Blocked until Raspberry and two compatible receivers/audible outputs exist",
+      "scope": "Measure physical click-to-audible latency and inter-output offset/drift; test independent volume/mute, receiver/network loss/reconnect, backend/engine/Snapserver restart and reboot idle. Test Bluetooth/Android standby/roaming only if used. Run four-hour mixed session with effects/imports. Document phone-free hardware options against EUR 50 total budget, no purchases.",
+      "acceptance": [
+        "Publish setup, limitations, median/p95 latency, offset/drift, user listening feedback and CPU/RAM/thermal trends.",
+        "Four hours has no crash/unbounded memory; saved definitions survive; boot is idle; backend restart preserves engine audio. Report failures honestly; mocks cannot close release gate."
+      ]
+    },
+    {
+      "id": "SH-021",
+      "title": "Add scheduling and portable scene exchange",
+      "stage": "Future, outside MVP",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-020"
+      ],
+      "hardware": "Software tests unblocked after MVP; audible execution needs target",
+      "scope": "Implement opt-in timers/schedules with Europe/Rome DST, missed-run/restart and duplicate policies. Add versioned validated scene JSON import/export without secrets/local paths/media. Resolve asset mappings explicitly; scheduling is unrelated to content tags. Deliver as separate reviewable increments.",
+      "acceptance": [
+        "Tests cover DST gaps/ambiguities, restart and duplicate prevention; Italian UI explains behavior.",
+        "Invalid/unsupported files cause no partial mutation; unresolved media needs mapping; scheduling introduces no implicit autoplay preference."
+      ]
+    },
+    {
+      "id": "SH-022",
+      "title": "Add optional ducking, shortcuts, MIDI and automatic backups",
+      "stage": "Future, outside MVP",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-020"
+      ],
+      "hardware": "MIDI physical validation requires selected device",
+      "scope": "Add optional effect-driven music ducking, configurable keyboard shortcuts, optional MIDI and automatic backups/retention as separate reviewable increments. Preserve defaults; choose concrete MIDI interface before integration. Do not trigger shortcuts while editing text.",
+      "acceptance": [
+        "Numeric tests verify overlapping ducking/recovery; UI checks focus/binding conflicts.",
+        "Automatic backup restore and retention are verified. MIDI support is claimed only for tested devices and remains optional."
+      ]
+    },
+    {
+      "id": "SH-023",
+      "title": "Evaluate independent zone mixes and dedicated receiver hardware",
+      "stage": "Future, outside MVP",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-020"
+      ],
+      "hardware": "Physical multi-stream/endpoint evaluation requires candidate hardware",
+      "scope": "Explore separate buses/routing only after shared-mix stability; benchmark resource use, cross-stream timing and failure isolation before architectural commitment. Research dated compatible phone-free endpoints within EUR 50 total including power/battery requirements. Wi-Fi multiroom labels do not prove arbitrary audio support. No purchases.",
+      "acceptance": [
+        "Produce evidence-backed feasibility/procurement decision; implement only explicitly scoped feasible routing.",
+        "Tests prevent cross-zone leakage and verify isolation. If budget/timing cannot work, document tradeoffs and defer instead of inventing success."
+      ]
+    },
+    {
+      "id": "SH-024",
+      "title": "Verify WLED and Twinkly and implement narrow lighting adapters",
+      "stage": "Future, outside MVP",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-020"
+      ],
+      "hardware": "Each provider requires exact physical model/firmware for support claims",
+      "scope": "Investigate both WLED and Twinkly via current official documentation/integration terms. Record local/cloud/auth and capabilities; define narrow provider-neutral power/brightness/color/preset operations with provider IDs in adapter config. Add scene-triggered changes and per-device failure reporting. Keep lighting dependencies/protocols out of core audio path.",
+      "acceptance": [
+        "Tests cover differing capabilities, unsupported operations and partial failure.",
+        "Validate claimed commands/reconnect on each exact device/firmware; disclose unofficial/cloud dependencies. Audio survives lighting failure; assume no provider parity."
+      ]
+    },
+    {
+      "id": "SH-025",
+      "title": "Prototype reactive lighting with measured timing compensation",
+      "stage": "Future, outside MVP",
+      "owner": "Sol",
+      "depends_on": [
+        "SH-016",
+        "SH-024"
+      ],
+      "hardware": "Requires supported lighting devices and physical light/audio measurements",
+      "scope": "After scene lighting, prototype bounded analysis and provider-specific timing. Measure playback delay/light response; evaluate compensation/update-rate limits. Keep analysis/network outside critical mix loop and expose capabilities honestly.",
+      "acceptance": [
+        "Publish physical timing/resource measurements and limitations for each claimed setup; lighting load/disconnection cannot interrupt audio.",
+        "Simultaneous commands alone are not synchronization evidence; promote prototype only after measured acceptance and user feedback."
+      ]
+    }
+  ],
+  "execution_policy": "Independent software interface development and layout polish remain unblocked by hardware. Hardware-dependent responsiveness and final audible interaction acceptance wait for SH-007 feedback; software tests cannot establish physical latency or playback quality."
+}

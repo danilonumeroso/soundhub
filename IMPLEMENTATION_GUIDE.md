@@ -1,6 +1,6 @@
 # SoundHub — Architecture and Implementation Guide
 
-Status: implementation baseline; hardware and audio performance remain unverified.
+Status: implementation baseline; one user-reported smooth audible trial, with broader hardware and audio performance acceptance still open.
 Date: 2026-11-09.
 Audience: implementation agents, including Sol and Luna, and human maintainers.
 
@@ -29,7 +29,7 @@ The embedded implementation prompt in the original specification is background m
 | Playback | One shared atmosphere and one shared stereo mix across all zones. |
 | Zone control | Independent receiver volume and mute. No independent per-room scenes or content routing in the MVP. |
 | Hardware confirmed | Raspberry Pi 4 only. RAM, storage, OS release, and available peripherals must be inspected. |
-| Other hardware | Receivers, speakers, and test phones are not confirmed available. The original assumption of two available Android phones is superseded. |
+| Other hardware | Android smartphones are confirmed available as initial candidate receivers. Models, Android versions, client installation, output connections and target access remain unverified; dedicated speakers are not confirmed. |
 | Interaction | Sound effects should feel reasonably immediate. End-to-end latency must be measured. |
 | Lighting candidates | Both WLED and Twinkly are under consideration. No provider has been selected. |
 | External services | No mandatory cloud service for core audio operation. |
@@ -50,7 +50,7 @@ Application backend: FastAPI
     +-- Library, playlists, scenes, sessions, zones
     +-- SQLite persistence and migrations
     +-- Bounded background import worker using FFmpeg/ffprobe
-    +-- Snapcast control adapter --> Snapserver JSON-RPC
+    +-- Receiver discovery/control port --> first adapter: Snapcast
     +-- Future lighting adapters --> WLED / Twinkly / other providers
     |
     | Local versioned command/event protocol
@@ -61,7 +61,7 @@ Audio engine: dedicated process
     +-- Preloaded sound effects
     +-- Gain, fades, master processing
     |
-    | Continuous stereo PCM through a bounded transport and FIFO
+    | Bounded PCM sink port --> distribution adapter (Snapcast first; owns FIFO)
     v
 Snapserver
     +--> Receiver A --> speaker A
@@ -103,9 +103,11 @@ Owns the actual playback timeline, active voices, sample position, transitions, 
 
 Validates and prepares assets outside the audio loop. Begin with one bounded worker to avoid competing with playback for CPU and disk. Jobs and outcomes must survive backend restart or be safely marked for retry.
 
-### Snapcast adapter
+### Audio distribution and receiver adapters
 
-Owns the connection to Snapserver and translates its client/group/stream concepts into SoundHub state. SoundHub zones remain application concepts; do not assume they map one-to-one to Snapcast groups.
+The engine produces a provider-neutral bounded PCM stream. A narrow distribution sink port owns lifecycle, format negotiation/conversion, backpressure, status and cleanup; the first Snapcast adapter owns Snapserver connectivity and FIFO transport. A separate receiver discovery/control port exposes stable SoundHub device IDs, observed state and explicit capabilities for volume, mute, grouping, synchronization, sample formats and latency evidence. Native receiver IDs, addresses, credentials and client/group/stream concepts stay private to the adapter. Unsupported operations fail visibly before provider IO. Zones remain logical membership and do not imply native groups.
+
+Replacing Android/Snapcast receivers with another speaker protocol must not change mixing, scene definitions or zone IDs. Keep these interfaces narrow; no speculative plugin framework. Bound discovery and reconnect work outside the audio loop. A slow output cannot grow memory or replay stale effects. Each adapter implements degraded/freeze/discard/explicit-resume recovery. Capability claims do not establish audible output, latency or synchronization, especially across heterogeneous protocols; measure each combination on hardware.
 
 ### Frontend
 
@@ -124,7 +126,7 @@ Use stable IDs. Keep saved configuration separate from live runtime state.
 | Soundboard binding | Asset, display label, ordering, gain, and retrigger behavior |
 | Session | Current live atmosphere, selected scene, runtime overrides, and playback status |
 | Zone | Logical room/area with a name and device membership |
-| Device | Provider-specific identity, capabilities, zone membership, and connection state |
+| Device | Stable SoundHub identity, adapter instance, explicit capabilities, zone membership and connection state; native identities stay adapter-private |
 | Import job | Pending/running/ready/failed processing with a meaningful error code |
 
 For the MVP, devices are audio receivers. The model may later support lighting devices without redefining zones. Do not build an extensive plugin framework in advance.
@@ -138,7 +140,7 @@ Store persistent definitions and user preferences in SQLite. Keep voice cursors,
 ### Format and timeline
 
 - Internal processing: stereo, 48,000 Hz, float32.
-- Snapserver input: signed 16-bit little-endian PCM, stereo, 48,000 Hz.
+- First distribution adapter (Snapcast) input: signed 16-bit little-endian PCM, stereo, 48,000 Hz; adapter-owned conversion from the engine PCM sink format.
 - Start with fixed blocks in the 10–20 ms range; select the actual size through measurement.
 - Use sample counters for the audio timeline and a monotonic clock for pacing and elapsed-time measurement. Wall-clock adjustments must not affect playback.
 - Produce silence while idle when the configured transport requires continuous PCM.
@@ -171,9 +173,11 @@ Prepare a scene before replacing the active one. Missing or unready required aud
 
 ## 7. Library and import pipeline
 
-Preserve original uploads. Do not eagerly expand the entire library into PCM: one hour of stereo 48 kHz 16-bit PCM consumes approximately 691 MB in decimal units, before container overhead.
+Current user decision (2026-11-11): use an existing folder on the Raspberry as the music library. Index and play originals in place, without copying, moving, renaming, modifying tags or deleting files. Browser upload is disabled in both UI and API for this increment; preserve the managed-import implementation and existing assets for possible future restoration. The configured server-side media root is not browser-selectable. Scans run explicitly in a bounded background worker, support cancellation, reject symlink escapes and retain catalog identity and user metadata across refreshes. An unavailable root must not be treated as a successful empty scan. Missing files retain catalog records and references while playback rejects unavailable or changed sources. The former 100 MB upload limit and 1 GB managed-storage quota do not apply to external folder sources.
 
-Use this pipeline:
+Preserve original uploads already in managed storage. Do not eagerly expand the entire library into PCM: one hour of stereo 48 kHz 16-bit PCM consumes approximately 691 MB in decimal units, before container overhead.
+
+The retained upload pipeline, currently disabled, is:
 
 1. Accept a bounded upload into a temporary managed location.
 2. Validate size, content, paths, and decoder acceptance using ffprobe with resource/time limits.
@@ -213,9 +217,9 @@ Synchronized outputs can still respond slowly to clicks. A preliminary engineeri
 
 Do not treat an engine acknowledgment as proof that a speaker has emitted sound. Measure physical output where possible, using recorded input/output cues or another documented method.
 
-### FIFO and backpressure
+### Output backpressure (FIFO in the Snapcast adapter)
 
-- Assign FIFO lifecycle ownership explicitly and use a shared runtime directory with restrictive permissions.
+- The Snapcast distribution adapter owns FIFO lifecycle; other adapters use their own transport. Assign lifecycle ownership explicitly and use a shared runtime directory with restrictive permissions.
 - Handle opening without a reader, partial writes, broken pipes, reader restart, and graceful shutdown.
 - Maintain a bounded output queue. Do not accumulate stale effects while Snapserver is unavailable.
 - On sustained transport failure, enter a visible degraded state, stop advancing the session after a bounded grace period, discard queued stale output, and clear transient effects.
@@ -400,7 +404,7 @@ Maintain this list as implementation progresses:
 | Decision | Current state | Evidence needed |
 | --- | --- | --- |
 | Raspberry OS, RAM, storage | Unknown | Read-only preflight on the Raspberry |
-| Receiver and speaker choice | Open; no test devices confirmed | Availability, compatibility, price, physical latency measurements |
+| Receiver and speaker choice | Android phones available; models/clients/output unverified; dedicated speakers open | Availability, compatibility, price, physical latency measurements |
 | Snapserver version and installation | Unverified | Actual package/build availability and successful target installation |
 | Acceptable effect latency | User wants reasonably immediate; preliminary target only | Measurements and user listening feedback |
 | Python mixer suitability | Proposed | Load test with music, ambience, effects, and concurrent import |

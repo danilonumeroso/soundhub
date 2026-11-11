@@ -1,0 +1,1740 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soundhub.local/contracts/v1/schema.json",
+  "$defs": {
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "music",
+            "ambience",
+            "effect"
+          ]
+        },
+        "original_filename": {
+          "type": "string",
+          "minLength": 1
+        },
+        "storage_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checksum_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "processing",
+            "ready",
+            "failed"
+          ]
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "storage_key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "format": {
+                "enum": [
+                  "original",
+                  "pcm_f32le"
+                ]
+              },
+              "sample_rate": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "channels": {
+                "const": 2
+              }
+            },
+            "required": [
+              "id",
+              "storage_key",
+              "format",
+              "sample_rate",
+              "channels"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "original_filename",
+        "storage_key",
+        "checksum_sha256",
+        "metadata",
+        "tags",
+        "status",
+        "variants",
+        "error_code"
+      ],
+      "additionalProperties": false
+    },
+    "PlaylistEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "asset_id"
+      ],
+      "additionalProperties": false
+    },
+    "Playlist": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlaylistEntry"
+          },
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "Layer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "const": "ambience"
+        },
+        "gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "loop": {
+          "const": true
+        },
+        "fade_in_ms": {
+          "const": 0
+        },
+        "fade_out_ms": {
+          "const": 0
+        }
+      },
+      "required": [
+        "id",
+        "asset_id",
+        "role",
+        "gain",
+        "loop",
+        "fade_in_ms",
+        "fade_out_ms"
+      ],
+      "additionalProperties": false
+    },
+    "Binding": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "retrigger": {
+          "const": "overlap"
+        }
+      },
+      "required": [
+        "id",
+        "asset_id",
+        "label",
+        "gain",
+        "retrigger"
+      ],
+      "additionalProperties": false
+    },
+    "ReceiverVolume": {
+      "type": "object",
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "volume_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "muted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "device_id",
+        "volume_percent",
+        "muted"
+      ],
+      "additionalProperties": false
+    },
+    "Mix": {
+      "type": "object",
+      "properties": {
+        "master_gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "music_gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "effects_gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "ambience_gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "master_gain",
+        "music_gain",
+        "effects_gain",
+        "ambience_gain"
+      ],
+      "additionalProperties": false
+    },
+    "Scene": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "music": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "source_kind": {
+                  "enum": [
+                    "asset",
+                    "playlist"
+                  ]
+                },
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "gain": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "loop": {
+                  "type": "boolean"
+                },
+                "shuffle": {
+                  "type": "boolean"
+                },
+                "crossfade_seconds": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                "loop_mode": {
+                  "enum": [
+                    "off",
+                    "track",
+                    "playlist"
+                  ]
+                }
+              },
+              "required": [
+                "source_kind",
+                "source_id",
+                "gain",
+                "loop",
+                "shuffle",
+                "crossfade_seconds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Layer"
+          },
+          "maxItems": 2
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Binding"
+          },
+          "maxItems": 8
+        },
+        "transition_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "receiver_overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReceiverVolume"
+          },
+          "maxItems": 0
+        },
+        "mix": {
+          "$ref": "#/$defs/Mix"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "tags",
+        "music",
+        "layers",
+        "bindings",
+        "transition_ms",
+        "receiver_overrides",
+        "mix"
+      ],
+      "additionalProperties": false
+    },
+    "Capabilities": {
+      "type": "object",
+      "properties": {
+        "volume": {
+          "type": "boolean"
+        },
+        "mute": {
+          "type": "boolean"
+        },
+        "grouping": {
+          "type": "boolean"
+        },
+        "synchronized_playback": {
+          "type": "boolean"
+        },
+        "sample_formats": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "latency_reporting": {
+          "enum": [
+            "none",
+            "estimated",
+            "measured"
+          ]
+        }
+      },
+      "required": [
+        "volume",
+        "mute",
+        "grouping",
+        "synchronized_playback",
+        "sample_formats",
+        "latency_reporting"
+      ],
+      "additionalProperties": false
+    },
+    "Device": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adapter_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "zone_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capabilities": {
+          "$ref": "#/$defs/Capabilities"
+        },
+        "configured_volume_percent": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "configured_muted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "adapter_id",
+        "title",
+        "zone_id",
+        "capabilities",
+        "configured_volume_percent",
+        "configured_muted"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "capabilities": {
+                "properties": {
+                  "volume": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "configured_volume_percent": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "capabilities": {
+                "properties": {
+                  "mute": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "configured_muted": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Zone": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "ImportJob": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "asset_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "running",
+            "ready",
+            "failed"
+          ]
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "asset_id",
+        "status",
+        "error_code",
+        "attempt"
+      ],
+      "additionalProperties": false
+    },
+    "Command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "play_asset"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "asset_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "asset_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "set_queue"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PlaylistEntry"
+                  },
+                  "maxItems": 256
+                },
+                "current_entry_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "entries",
+                "current_entry_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "next_music"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "previous_music"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "seek_music"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "position_seconds": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "position_seconds"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "set_playback_options"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "loop": {
+                  "enum": [
+                    "off",
+                    "track",
+                    "playlist"
+                  ]
+                },
+                "shuffle": {
+                  "type": "boolean"
+                },
+                "crossfade_seconds": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10
+                }
+              },
+              "required": [
+                "loop",
+                "shuffle",
+                "crossfade_seconds"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "pause_music"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "stop_music"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "stop_effects"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "fade_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5000
+                }
+              },
+              "required": [
+                "fade_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "stop_session"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "fade_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5000
+                }
+              },
+              "required": [
+                "fade_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "resume_session"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "activate_scene"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "scene": {
+                  "$ref": "#/$defs/Scene"
+                },
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PlaylistEntry"
+                  },
+                  "maxItems": 256
+                }
+              },
+              "required": [
+                "scene",
+                "entries"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "trigger_effect"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "asset_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "gain": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "asset_id",
+                "gain"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "start_ambience"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "asset_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "gain": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "asset_id",
+                "gain"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "stop_ambience"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "layer_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "fade_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5000
+                }
+              },
+              "required": [
+                "layer_id",
+                "fade_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "set_mix"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "master_gain": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "music_gain": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "effects_gain": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "ambience_gain": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "fade_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5000
+                }
+              },
+              "required": [
+                "master_gain",
+                "music_gain",
+                "effects_gain",
+                "ambience_gain",
+                "fade_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "set_master_gain"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "gain": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "gain"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 1
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "const": "request_snapshot"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "protocol_version",
+            "command_id",
+            "sequence",
+            "type",
+            "payload"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "CommandResult": {
+      "type": "object",
+      "properties": {
+        "protocol_version": {
+          "const": 1
+        },
+        "engine_instance_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "command_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "accepted",
+            "applied",
+            "rejected",
+            "failed",
+            "uncertain"
+          ]
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sample_position": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol_version",
+        "engine_instance_id",
+        "revision",
+        "command_id",
+        "sequence",
+        "status",
+        "code",
+        "sample_position"
+      ],
+      "additionalProperties": false
+    },
+    "Session": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "selected_scene_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "idle",
+            "buffering",
+            "playing",
+            "paused",
+            "degraded"
+          ]
+        },
+        "music_entry_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "music_position_samples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "master_gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Layer"
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Binding"
+          }
+        },
+        "active_effect_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "pending_scene_command_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "music_source_gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "music_queue": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlaylistEntry"
+          },
+          "maxItems": 256
+        },
+        "current_queue_entry_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "loop": {
+          "enum": [
+            "off",
+            "track",
+            "playlist"
+          ]
+        },
+        "shuffle": {
+          "type": "boolean"
+        },
+        "crossfade_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "music_error": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mix": {
+          "type": "object",
+          "properties": {
+            "master_gain": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "music_gain": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "effects_gain": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "ambience_gain": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "master_gain",
+            "music_gain",
+            "effects_gain",
+            "ambience_gain"
+          ],
+          "additionalProperties": false
+        },
+        "mix_peak": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mix_error": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "selected_scene_id",
+        "dirty",
+        "status",
+        "music_entry_id",
+        "music_position_samples",
+        "master_gain",
+        "layers",
+        "bindings",
+        "active_effect_ids",
+        "pending_scene_command_id",
+        "music_source_gain",
+        "music_queue",
+        "current_queue_entry_id",
+        "loop",
+        "shuffle",
+        "crossfade_seconds",
+        "music_error",
+        "mix",
+        "mix_peak",
+        "mix_error"
+      ],
+      "additionalProperties": false
+    },
+    "Snapshot": {
+      "type": "object",
+      "properties": {
+        "protocol_version": {
+          "const": 1
+        },
+        "engine_instance_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sample_position": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "session": {
+          "$ref": "#/$defs/Session"
+        },
+        "transport_status": {
+          "enum": [
+            "unavailable",
+            "ready",
+            "degraded"
+          ]
+        },
+        "device_states": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "device_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "online": {
+                "type": "boolean"
+              },
+              "observed_volume_percent": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "observed_muted": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "device_id",
+              "online",
+              "observed_volume_percent",
+              "observed_muted"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "protocol_version",
+        "engine_instance_id",
+        "revision",
+        "last_sequence",
+        "sample_position",
+        "session",
+        "transport_status",
+        "device_states"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

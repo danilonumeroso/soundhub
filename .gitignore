@@ -1,0 +1,37 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-dev/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node and build output
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+# Accidental shell redirection artifacts from development command output
+/frontend/vite
+/frontend/soundhub-frontend@*
+
+# User data and runtime files
+/data/*
+!/data/.gitkeep
+*.sqlite
+*.sqlite3
+*.db
+*.sock
+*.fifo
+*.log
+.DS_Store
