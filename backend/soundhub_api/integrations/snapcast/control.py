@@ -2,11 +2,14 @@
 import asyncio
 from dataclasses import replace
 import json
+import logging
 import math
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
 from ..receivers import Capabilities, ControlResult, Receiver
+
+logger = logging.getLogger(__name__)
 
 
 class HTTPTransport:
@@ -17,7 +20,10 @@ class HTTPTransport:
         url = urlsplit(endpoint)
         if url.scheme != 'http' or url.hostname not in {'127.0.0.1', 'localhost', '::1'} or url.path != '/jsonrpc' or url.username or url.password or url.query or url.fragment:
             raise ValueError('local_jsonrpc_endpoint_required')
-        self.client = httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False, transport=transport)
+        # Snapserver's embedded HTTP server answers out of step on reused connections (empty or
+        # mismatched JSON-RPC replies), so every request opens a fresh connection.
+        self.client = httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False, transport=transport,
+            limits=httpx.Limits(max_keepalive_connections=0), headers={'Connection': 'close'})
         self.endpoint, self.max_bytes = endpoint, max_bytes
 
     async def request(self, request):
@@ -80,6 +86,7 @@ class SnapcastControl:
         try:
             return await asyncio.wait_for(self._refresh(), self.timeout)
         except asyncio.TimeoutError:
+            logger.warning('Snapcast refresh timed out after %ss', self.timeout)
             self._offline()
             return tuple(self.receivers.values())
 
@@ -140,7 +147,8 @@ class SnapcastControl:
             except asyncio.CancelledError:
                 self._offline()
                 raise
-            except Exception:
+            except Exception as exc:
+                logger.warning('Snapcast refresh failed: %s: %s', type(exc).__name__, exc)
                 self._offline()
             return tuple(self.receivers.values())
 
@@ -148,6 +156,7 @@ class SnapcastControl:
         try:
             return await asyncio.wait_for(self._set_locked(device_id, capability, value), self.timeout)
         except asyncio.TimeoutError:
+            logger.warning('Snapcast %s control timed out after %ss', capability, self.timeout)
             self._offline()
             return ControlResult('failed', 'receiver_control_uncertain')
 
@@ -170,7 +179,8 @@ class SnapcastControl:
             except asyncio.CancelledError:
                 self._offline()
                 raise
-            except Exception:
+            except Exception as exc:
+                logger.warning('Snapcast %s control failed: %s: %s', capability, type(exc).__name__, exc)
                 self._offline()
                 return ControlResult('failed', 'receiver_control_uncertain')
 
