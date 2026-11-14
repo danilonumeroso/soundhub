@@ -24,7 +24,22 @@ ASSETS = sa.Table('assets', sa.MetaData(), sa.Column('id', sa.String, primary_ke
     sa.Column('name', sa.String), sa.Column('duration_seconds', sa.Float), sa.Column('frames', sa.Integer),
     sa.Column('source_type', sa.String), sa.Column('source_root', sa.String),
     sa.Column('relative_path', sa.String), sa.Column('source_size', sa.Integer),
-    sa.Column('source_mtime_ns', sa.Integer), sa.Column('availability', sa.String), sa.Column('scan_token', sa.String))
+    sa.Column('source_mtime_ns', sa.Integer), sa.Column('availability', sa.String), sa.Column('scan_token', sa.String),
+    sa.Column('loudness_lufs', sa.Float), sa.Column('true_peak_db', sa.Float), sa.Column('loudness_status', sa.String))
+MAX_BOOST_DB = 12.0  # Never lift a quiet track by more than this.
+PEAK_CEILING_DB = -1.0  # Leveling must not push the true peak above this.
+
+
+def normalization_gain(target_lufs, loudness_lufs, true_peak_db):
+    """Linear gain that brings a measured track to the target loudness without clipping."""
+    if target_lufs is None or loudness_lufs is None or not math.isfinite(loudness_lufs):
+        return 1.0
+    gain_db = target_lufs - loudness_lufs
+    if true_peak_db is not None and math.isfinite(true_peak_db):
+        gain_db = min(gain_db, PEAK_CEILING_DB - true_peak_db)
+    return 10 ** (min(gain_db, MAX_BOOST_DB) / 20)
+
+
 
 class MediaError(Exception):
     def __init__(self, code, status_code=422):
@@ -32,7 +47,12 @@ class MediaError(Exception):
         super().__init__(code)
 
 class MediaLibrary:
-    def __init__(self, data_dir, media_root=None):
+    def __init__(self, data_dir, media_root=None, loudness_target=None):
+        # Target integrated loudness in LUFS for music leveling; None disables it.
+        self.loudness_target = loudness_target
+        self.analysis_thread = None
+        self.analysis_stop = threading.Event()
+        self.analysis_lock = threading.Lock()
         self.root = Path(data_dir).resolve()
         self.audio_dir = self.root / 'prepared'
         self.engine = None
@@ -91,12 +111,105 @@ class MediaLibrary:
                 with Operations.context(context):
                     migration.upgrade()
                     connection.execute(sa.text("UPDATE alembic_version SET version_num = '0005_scenes'"))
-            elif revision != '0005_scenes':
+                revision = '0005_scenes'
+            if revision == '0005_scenes':
+                spec = importlib.util.spec_from_file_location('loudness_migration', Path(__file__).parent / 'migrations/versions/0006_loudness.py')
+                migration = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(migration)
+                with Operations.context(context):
+                    migration.upgrade()
+                    connection.execute(sa.text("UPDATE alembic_version SET version_num = '0006_loudness'"))
+            elif revision != '0006_loudness':
                 raise MediaError('unsupported_database_revision', 503)
 
     def close(self):
+        self.analysis_stop.set()
+        thread = self.analysis_thread
+        if thread is not None and thread.is_alive():
+            thread.join(5)
         if self.engine is not None:
             self.engine.dispose()
+
+    def loudness_pending(self):
+        with self.engine.connect() as connection:
+            return connection.execute(sa.select(sa.func.count()).select_from(ASSETS).where(
+                ASSETS.c.availability == 'available', sa.or_(ASSETS.c.loudness_status == 'pending', ASSETS.c.loudness_status.is_(None)))).scalar_one()
+
+    def start_analysis(self):
+        """Measure loudness of unanalysed assets with one low-priority worker (API process only)."""
+        if self.loudness_target is None or not shutil.which('ffmpeg'):
+            return
+        with self.analysis_lock:
+            if self.analysis_thread is not None and self.analysis_thread.is_alive():
+                return
+            self.analysis_stop.clear()
+            self.analysis_thread = threading.Thread(target=self._analyze_pending, daemon=True)
+            self.analysis_thread.start()
+
+    def _analyze_pending(self):
+        attempted = set()
+        while not self.analysis_stop.is_set():
+            with self.engine.connect() as connection:
+                row = connection.execute(sa.select(ASSETS).where(ASSETS.c.availability == 'available',
+                    sa.or_(ASSETS.c.loudness_status == 'pending', ASSETS.c.loudness_status.is_(None)),
+                    ASSETS.c.id.not_in(attempted) if attempted else sa.true()).limit(1)).mappings().first()
+            if row is None:
+                return
+            attempted.add(row['id'])
+            try:
+                loudness, peak = self._measure(row)
+                values = dict(loudness_lufs=loudness, true_peak_db=peak, loudness_status='done')
+            except (MediaError, OSError, ValueError, KeyError, subprocess.SubprocessError):
+                if self.analysis_stop.is_set():
+                    return
+                values = dict(loudness_status='failed')
+            with self.engine.begin() as connection:
+                connection.execute(ASSETS.update().where(ASSETS.c.id == row['id']).values(**values))
+
+    def _measure(self, row):
+        """Integrated loudness (LUFS) and true peak (dBTP) via ffmpeg loudnorm; needs a full decode."""
+        descriptor = None
+        args = ['ffmpeg', '-v', 'info', '-nostdin', '-protocol_whitelist', 'file,pipe']
+        try:
+            if row['source_type'] == 'local':
+                descriptor = self._open_local(row)
+                args += ['-format_whitelist', 'wav,mp3,flac,ogg,mov,matroska,aac,asf,aiff', '-i', f'/dev/fd/{descriptor}']
+            else:
+                source = self.audio_dir / (row['id'] + '.source')
+                if source.is_file():
+                    args += ['-format_whitelist', 'wav,mp3,flac,ogg,mov,matroska,aac,asf,aiff', '-i', str(source)]
+                else:
+                    args += ['-f', 'f32le', '-ar', '48000', '-ac', '2', '-i', str(self.audio_dir / (row['id'] + '.f32'))]
+            args += ['-map', '0:a:0', '-vn', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-']
+            process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                       pass_fds=() if descriptor is None else (descriptor,),
+                                       preexec_fn=lambda: os.nice(19))  # Never compete with live playback.
+            try:
+                import time
+                deadline = time.monotonic() + 900
+                while True:
+                    if self.analysis_stop.is_set() or time.monotonic() > deadline:
+                        raise MediaError('analysis_cancelled')
+                    try:
+                        _, error_output = process.communicate(timeout=.5)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate()
+            if process.returncode:
+                raise MediaError('analysis_failed')
+            start = error_output.rindex('{')
+            report = json.loads(error_output[start:error_output.index('}', start) + 1])
+            loudness, peak = float(report['input_i']), float(report['input_tp'])
+            if not math.isfinite(loudness) or not math.isfinite(peak):
+                raise MediaError('analysis_failed')  # Silent files report -inf.
+            return loudness, peak
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
 
     def _public(self, row):
         return dict(id=row['id'], name=row['name'], duration_seconds=row['duration_seconds'],
@@ -105,7 +218,8 @@ class MediaLibrary:
 
     def library_status(self):
         return dict(root=str(self.media_root), root_available=self._root_available(),
-                    upload_enabled=False, scan=dict(self.scan_state), assets=self.list_assets())
+                    upload_enabled=False, scan=dict(self.scan_state), assets=self.list_assets(),
+                    loudness_pending=self.loudness_pending() if self.loudness_target is not None else 0)
 
     def _root_available(self):
         return self.media_root.is_dir() and not self.media_root.is_symlink() and self.media_root.resolve() == self.media_root
@@ -219,7 +333,8 @@ class MediaLibrary:
                             after = os.fstat(descriptor)
                             if (info.st_size, info.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
                                 raise MediaError('asset_changed')
-                            values.update(duration_seconds=duration, frames=round(duration * 48000), availability='available')
+                            values.update(duration_seconds=duration, frames=round(duration * 48000), availability='available',
+                                loudness_lufs=None, true_peak_db=None, loudness_status='pending')
                         finally:
                             if probe.poll() is None:
                                 probe.kill()
@@ -255,6 +370,7 @@ class MediaLibrary:
                     sa.or_(ASSETS.c.scan_token != token, ASSETS.c.scan_token.is_(None)))
                 connection.execute(statement.values(availability='missing'))
             self.scan_state.update(status='completed')
+            self.start_analysis()
         except Exception:
             self.scan_state.update(status='failed', code='scan_failed')
 
@@ -327,6 +443,12 @@ class MediaLibrary:
         except (OSError, ValueError) as error:
             raise MediaError('asset_not_ready') from error
 
+    def _leveled(self, stream, row, loop):
+        """Attach the per-track leveling gain; looping ambience keeps its own volume untouched."""
+        if not loop and row['loudness_status'] == 'done':
+            stream.normalization_gain = normalization_gain(self.loudness_target, row['loudness_lufs'], row['true_peak_db'])
+        return stream
+
     def open_music(self, asset_id, position_seconds=0, loop=False):
         from .engine.music import MusicStream
         try:
@@ -342,7 +464,7 @@ class MediaLibrary:
         if row['source_type'] == 'local':
             descriptor = self._open_local(row)
             try:
-                return MusicStream(f'/dev/fd/{descriptor}', descriptor=descriptor, position_seconds=position_seconds, loop=loop, duration_seconds=row['duration_seconds']).prepare()
+                return self._leveled(MusicStream(f'/dev/fd/{descriptor}', descriptor=descriptor, position_seconds=position_seconds, loop=loop, duration_seconds=row['duration_seconds']).prepare(), row, loop)
             except RuntimeError as error:
                 raise MediaError(str(error)) from error
         source = self.audio_dir / (asset_id + '.source')
@@ -350,7 +472,7 @@ class MediaLibrary:
         if raw:
             source = self.audio_dir / (asset_id + '.f32')
         try:
-            return MusicStream(source, raw=raw, position_seconds=position_seconds, loop=loop, duration_seconds=row['duration_seconds']).prepare()
+            return self._leveled(MusicStream(source, raw=raw, position_seconds=position_seconds, loop=loop, duration_seconds=row['duration_seconds']).prepare(), row, loop)
         except RuntimeError as error:
             raise MediaError(str(error)) from error
 

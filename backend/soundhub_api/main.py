@@ -53,8 +53,10 @@ def create_app(settings_override=None, coordinator_override=None, receiver_contr
         coordinator = coordinator_override
         receiver_control = receiver_control_override
         application.state.coordinator = coordinator
-        library = MediaLibrary(settings.data_dir, settings.media_root)
+        library = MediaLibrary(settings.data_dir, settings.media_root, settings.loudness_target_lufs)
         await asyncio.to_thread(library.initialize)
+        # Only the API process measures loudness; the engine just reads the stored results.
+        library.start_analysis()
         application.state.media_library = library
         if coordinator is None and settings.engine_socket_path:
             try:

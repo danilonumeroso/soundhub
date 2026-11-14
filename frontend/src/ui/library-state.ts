@@ -1,6 +1,6 @@
 export type Asset = { id: string; name: string; duration_seconds: number | null; status: string; source_type?: 'imported' | 'local'; availability?: 'available' | 'missing' | 'invalid' | 'changed' }
 export type Scan = { status: 'idle' | 'running' | 'completed' | 'cancelled' | 'failed'; scanned: number; code: string | null }
-export type Library = { root: string; root_available: boolean; upload_enabled: false; scan: Scan; assets: Asset[] }
+export type Library = { root: string; root_available: boolean; upload_enabled: false; scan: Scan; assets: Asset[]; loudness_pending?: number }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null

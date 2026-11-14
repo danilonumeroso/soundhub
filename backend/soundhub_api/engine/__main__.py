@@ -18,7 +18,8 @@ async def run(args):
         from ..media import MediaLibrary
         from .audio import AudioPipeline
         from ..integrations.snapcast.pcm import FIFOSink
-        library = MediaLibrary(args.data_dir, args.media_root)
+        from ..config import get_settings
+        library = MediaLibrary(args.data_dir, args.media_root, get_settings().loudness_target_lufs)
         library.initialize()
         pipeline = AudioPipeline(FIFOSink(args.runtime_directory))
     server = Server(Engine(limits, pipeline=pipeline), protocol, library)

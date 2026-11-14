@@ -38,6 +38,23 @@ class Settings(BaseSettings):
     engine_schema_path: Path = PROJECT_ROOT / "contracts" / "v1" / "schema.json"
     snapcast_jsonrpc_url: str | None = None
     frontend_origin: str | None = None
+    # Music is leveled to this integrated loudness (LUFS) so tracks sound equally loud; "off" disables it.
+    loudness_target_lufs: float | None = -16.0
+
+    @field_validator("loudness_target_lufs", mode="before")
+    @classmethod
+    def validate_loudness_target(cls, value):
+        if value is None or (isinstance(value, str) and value.strip().lower() in {"", "off", "none"}):
+            return None
+        return value
+
+    @field_validator("loudness_target_lufs")
+    @classmethod
+    def check_loudness_range(cls, value):
+        if value is not None and not -35.0 <= value <= -8.0:
+            raise ValueError("loudness_target_lufs must be between -35 and -8")
+        return value
+
     # No authentication exists yet: true lets any host on the network send control commands.
     allow_lan: bool = False
     # Built frontend (vite `dist`) served by the API itself on the same origin; unset in development.

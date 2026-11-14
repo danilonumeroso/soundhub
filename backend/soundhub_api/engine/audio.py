@@ -243,15 +243,18 @@ class AudioPipeline:
                 output[:count] = self.music[self.music_cursor:self.music_cursor + count]
                 exhausted = self.music_cursor + count == len(self.music)
             self.music_cursor += count
+            # Per-track leveling (measured loudness) on top of the scene/source gain.
+            level = self.music_source_gain * getattr(self.music, 'normalization_gain', 1.0)
             for index in range(count):
-                output[index] *= self.music_source_gain
+                output[index] *= level
             if self.outgoing is not None:
                 old = self.outgoing.read(count) if count else array('f')
+                outgoing_level = self.outgoing_gain * getattr(self.outgoing, 'normalization_gain', 1.0)
                 # Linear complementary gains preserve unity headroom, including
                 # identical correlated sources. Advance only with incoming PCM.
                 for index in range(count):
                     gain = min(1.0, (self.fade_cursor + index // 2 * 2) / self.fade_samples)
-                    output[index] = output[index] * gain + (old[index] if index < len(old) else 0) * self.outgoing_gain * (1 - gain)
+                    output[index] = output[index] * gain + (old[index] if index < len(old) else 0) * outgoing_level * (1 - gain)
                 self.fade_cursor += count
                 if self.fade_cursor >= self.fade_samples or self.outgoing.exhausted:
                     self.outgoing.close()
