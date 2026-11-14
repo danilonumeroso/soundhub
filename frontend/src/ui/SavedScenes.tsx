@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { coverStyle } from './icons'
+import { uuid } from './uuid'
 
 type Asset = { id: string; name: string; status: string; duration_seconds: number | null; availability?: string }
 type Playlist = { id: string; name: string }
@@ -14,7 +15,7 @@ const emptyMix = (): Mix => ({ master_gain: 1, music_gain: 1, effects_gain: 1, a
 const sceneErrors: Record<string, string> = { scene_superseded: 'La richiesta è stata sostituita da una scena più recente.', asset_not_ready: 'Un file della scena non è pronto.', asset_unavailable: 'Un file della scena non è disponibile.', empty_playlist: 'La playlist scelta è vuota.', engine_unavailable: 'Il motore audio non è raggiungibile.', outcome_unknown: 'Non è possibile verificare l’esito del comando.', invalid_payload: 'La scena contiene impostazioni non valide.' }
 const initialScene = (): Omit<Scene, 'id'> => ({ title: '', tags: [], music: null, layers: [], bindings: [], mix: emptyMix(), transition_ms: 1500, receiver_overrides: [] })
 const available = (asset: Asset) => asset.status === 'ready' && (asset.availability ?? 'available') === 'available'
-const makeId = () => crypto.randomUUID()
+const makeId = () => uuid()
 
 export default function SavedScenes({ assets, playlists, online, session, refresh }: { assets: Asset[]; playlists: Playlist[]; online: boolean; session?: Session; refresh: () => Promise<void> }) {
   const [scenes, setScenes] = useState<Scene[]>([])

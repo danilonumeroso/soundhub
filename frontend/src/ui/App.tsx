@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { coverStyle, HomeIcon, LibraryIcon, MusicIcon, MutedIcon, NextIcon, PauseIcon, PlayIcon, PlusIcon, PrevIcon, ReceiversIcon, RepeatIcon, ScenesIcon, ShuffleIcon, SoundboardIcon, tileHue, VolumeIcon } from './icons'
 import { useCallback, useEffect, useState } from 'react'
 import SavedScenes from './SavedScenes'
+import { uuid } from './uuid'
 import { applyScan, readLibrary, readScan, scanMessage as describeScan } from './library-state'
 import type { Asset, Library } from './library-state'
 
@@ -140,7 +141,7 @@ export default function App() {
     if (busy) return
     setBusy(true); setMessage('Invio del comando…')
     try {
-      const { response, result: value } = await postJSON('/api/v1/commands', { command_id: crypto.randomUUID(), type, payload })
+      const { response, result: value } = await postJSON('/api/v1/commands', { command_id: uuid(), type, payload })
       const result = value as CommandResult
       if (!response.ok) {
         const detail = (value as { detail?: string })?.detail
@@ -156,7 +157,7 @@ export default function App() {
     setAtmospherePending((current) => [...current, key])
     setAtmosphereMessage('Invio del comando…')
     try {
-      const { response, result } = await postJSON('/api/v1/commands', { command_id: crypto.randomUUID(), type, payload })
+      const { response, result } = await postJSON('/api/v1/commands', { command_id: uuid(), type, payload })
       const command = result as CommandResult
       if (!response.ok) {
         const detail = (result as { detail?: string })?.detail
@@ -200,7 +201,7 @@ export default function App() {
   async function createPlaylist() {
     const name = window.prompt('Nome della playlist')?.trim()
     if (!name) return
-    await savePlaylist({ id: crypto.randomUUID(), name, entries: [] }, 'POST')
+    await savePlaylist({ id: uuid(), name, entries: [] }, 'POST')
   }
 
   async function deletePlaylist() {
@@ -233,7 +234,7 @@ export default function App() {
     if (busy) return
     setBusy(true)
     try {
-      const { response, result } = await postJSON('/api/v1/commands', { command_id: crypto.randomUUID(), type: 'set_playback_options', payload: change })
+      const { response, result } = await postJSON('/api/v1/commands', { command_id: uuid(), type: 'set_playback_options', payload: change })
       if (!response.ok || (result as CommandResult).status === 'rejected') throw new Error()
       await refresh()
     } catch { setMessage('Impostazione di riproduzione non applicata.') }
@@ -366,7 +367,7 @@ export default function App() {
                   <div className="track-title"><span className="cover" aria-hidden="true" style={coverStyle(asset.id)} /><strong>{asset.name}</strong></div>
                   <span className="muted small">{localFolderUnavailable ? 'Cartella sorgente non disponibile' : availabilityText}</span>
                   <span className="muted right tabular">{asset.duration_seconds == null ? '—:—' : formatTime(asset.duration_seconds)}</span>
-                  <button className="pill small" disabled={!selectedPlaylistId || playlistBusy || availability !== 'available' || asset.status !== 'ready'} aria-label={`Aggiungi ${asset.name} alla playlist`} onClick={() => editPlaylistEntries((entries) => [...entries, { id: crypto.randomUUID(), asset_id: asset.id }])}>Aggiungi</button>
+                  <button className="pill small" disabled={!selectedPlaylistId || playlistBusy || availability !== 'available' || asset.status !== 'ready'} aria-label={`Aggiungi ${asset.name} alla playlist`} onClick={() => editPlaylistEntries((entries) => [...entries, { id: uuid(), asset_id: asset.id }])}>Aggiungi</button>
                 </li>
               })}</ul>
             </>}
