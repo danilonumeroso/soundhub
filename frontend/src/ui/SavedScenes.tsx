@@ -111,8 +111,7 @@ export default function SavedScenes({ assets, playlists, online, session, refres
   function addBinding() { if (!effectAssets[0] || draft.bindings.length >= 8) return; const asset = effectAssets[0]; patchDraft({ bindings: [...draft.bindings, { id: makeId(), asset_id: asset.id, label: asset.name, gain: 0.8, retrigger: 'overlap' }] }) }
   const assetName = (id: string) => assets.find((asset) => asset.id === id)?.name ?? 'File non disponibile'
 
-  return <section className="section scenes-panel" id="scenes" aria-labelledby="scenes-title">
-    <div className="section-heading"><h2 id="scenes-title">Scene</h2><span className="muted">{scenes.length} salvate</span></div>
+  return <section className="scenes-panel" aria-label="Scene">
     {session?.dirty && <p className="scene-dirty" role="status">La sessione attiva è diversa dalla scena salvata. Salvala esplicitamente per conservarla.</p>}
     {session?.pending_scene_command_id && <p className="notice" role="status">Preparazione della scena in corso…</p>}
     <div className="scene-actions"><button className="secondary" disabled={!online || busy} onClick={startNew}>Nuova scena</button><button className="secondary" disabled={!online || busy || !session} onClick={() => void saveSessionAs()}>Salva come nuova scena</button></div>
@@ -142,7 +141,6 @@ export default function SavedScenes({ assets, playlists, online, session, refres
       <div className="scene-actions"><button className="action" disabled={!online || busy} onClick={() => void saveDefinition()}>Salva definizione</button><button className="secondary" disabled={busy} onClick={() => { setEditing(false); setMessage('Modifiche annullate.') }}>Annulla</button></div>
     </div>}
     {message && <p className="result" role="status">{message}</p>}
-    <p className="footnote">Lo stato «applicata» indica il motore audio; non conferma che l’audio sia udibile.</p>
   </section>
 }
 

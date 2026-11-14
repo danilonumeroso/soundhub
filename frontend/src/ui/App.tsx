@@ -1,5 +1,5 @@
-import type { CSSProperties } from 'react'
-import { coverStyle, HomeIcon, LibraryIcon, MusicIcon, MutedIcon, NextIcon, PauseIcon, PlayIcon, PlusIcon, PrevIcon, ReceiversIcon, RepeatIcon, ScenesIcon, ShuffleIcon, SoundboardIcon, tileHue, VolumeIcon } from './icons'
+import type { CSSProperties, ReactNode } from 'react'
+import { coverStyle, LibraryIcon, MusicIcon, MutedIcon, NextIcon, PauseIcon, PlayIcon, PlusIcon, PrevIcon, ReceiversIcon, RepeatIcon, ScenesIcon, ShuffleIcon, SoundboardIcon, StopIcon, tileHue, VolumeIcon } from './icons'
 import { useCallback, useEffect, useState } from 'react'
 import SavedScenes from './SavedScenes'
 import { uuid } from './uuid'
@@ -34,6 +34,10 @@ const codeText: Record<string, string> = {
 }
 const explain = (code?: string | null) => code ? (codeText[code] ?? `Operazione non riuscita (${code})`) : 'Comando applicato dal motore; questo non conferma l’audio udibile.'
 const playerStatusText = (status?: string | null) => ({ playing: 'In riproduzione', buffering: 'Preparazione del brano', paused: 'In pausa', idle: 'In attesa', stopped: 'Fermato', ended: 'Fine playlist', degraded: 'Connessione degradata', unavailable: 'Lettore non disponibile' }[status ?? ''] ?? 'Stato non disponibile')
+type View = 'library' | 'scenes' | 'soundboard' | 'receivers' | 'playlist'
+const views: View[] = ['library', 'scenes', 'soundboard', 'receivers', 'playlist']
+// The page hash keeps the current view across reloads.
+const readView = (): View => views.find((item) => window.location.hash === `#${item}`) ?? 'library'
 async function fetchWithTimeout(path: string, init: RequestInit = {}) {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), 15000)
@@ -77,6 +81,9 @@ export default function App() {
   const [ambienceGain, setAmbienceGain] = useState(0.7)
   const [atmospherePending, setAtmospherePending] = useState<string[]>([])
   const [atmosphereMessage, setAtmosphereMessage] = useState('')
+  const [view, setView] = useState<View>(() => readView())
+  const go = (next: View) => setView(next)
+  useEffect(() => { const sync = () => setView(readView()); window.addEventListener("hashchange", sync); return () => window.removeEventListener("hashchange", sync) }, [])
 
   // Status messages are transient toasts: clear them after a while so they never occupy layout space.
   useEffect(() => { if (!message) return; const timer = window.setTimeout(() => setMessage(''), 7000); return () => window.clearTimeout(timer) }, [message])
@@ -309,137 +316,135 @@ export default function App() {
     </label>
   )
 
+  const nav: Array<{ id: View; label: string; icon: ReactNode }> = [
+    { id: 'library', label: 'Libreria', icon: <LibraryIcon /> },
+    { id: 'scenes', label: 'Scene', icon: <ScenesIcon /> },
+    { id: 'soundboard', label: 'Soundboard', icon: <SoundboardIcon /> },
+    { id: 'receivers', label: 'Ricevitori', icon: <ReceiversIcon /> },
+  ]
+  const title = view === 'playlist' ? selectedPlaylist?.name ?? 'Playlist' : nav.find((item) => item.id === view)?.label ?? 'Libreria'
+  const outputIssue = Boolean(online) && player !== null && (health?.integrations.audio_output?.status ?? "unavailable") !== "ready"
+
   return (
     <div className="app">
       <div className="app-body">
         <nav className="sidebar" aria-label="Navigazione principale">
           <div className="panel nav-panel">
-            <a className="brand" href="#home" aria-label="SoundHub, pagina iniziale"><span className="brand-mark" aria-hidden="true">S</span><span>SoundHub</span></a>
-            <a className="nav-item" href="#home"><HomeIcon />Home</a>
-            <a className="nav-item" href="#library"><LibraryIcon />Libreria</a>
-            <a className="nav-item" href="#scenes"><ScenesIcon />Scene</a>
-            <a className="nav-item" href="#soundboard"><SoundboardIcon />Soundboard</a>
-            <a className="nav-item" href="#receivers"><ReceiversIcon />Ricevitori</a>
+            <a className="brand" href="#library" aria-label="SoundHub, libreria" onClick={() => go('library')}><span className="brand-mark" aria-hidden="true">S</span><span>SoundHub</span></a>
+            {nav.map((item) => <a key={item.id} className={`nav-item ${view === item.id ? 'active' : ''}`} href={`#${item.id}`} aria-current={view === item.id ? 'page' : undefined} onClick={() => go(item.id)}>{item.icon}{item.label}</a>)}
           </div>
           <div className="panel playlist-nav">
-            <div className="panel-heading"><h2>Le tue playlist</h2><button className="icon-button" aria-label="Nuova playlist" disabled={playlistBusy} onClick={() => void createPlaylist()}><PlusIcon /></button></div>
-            {playlists.length === 0 ? <p className="muted small">Crea una playlist per salvare l’ordine dei brani.</p> : <ul className="playlist-nav-list">
+            <div className="panel-heading"><h2>Playlist</h2><button className="icon-button" aria-label="Nuova playlist" disabled={playlistBusy} onClick={() => void createPlaylist()}><PlusIcon /></button></div>
+            <ul className="playlist-nav-list">
               {playlists.map((playlist) => <li key={playlist.id}>
-                <a className={`playlist-link ${playlist.id === selectedPlaylistId ? 'selected' : ''}`} href="#playlists" aria-current={playlist.id === selectedPlaylistId ? 'true' : undefined} onClick={() => setSelectedPlaylistId(playlist.id)}>
+                <a className={`playlist-link ${view === 'playlist' && playlist.id === selectedPlaylistId ? 'selected' : ''}`} href={`#playlist`} onClick={() => { setSelectedPlaylistId(playlist.id); go('playlist') }}>
                   <span className="cover" aria-hidden="true" style={coverStyle(playlist.id)} />
-                  <span className="playlist-link-text"><strong>{playlist.name}</strong><span className="muted small">Playlist · {playlist.entries.length} {playlist.entries.length === 1 ? 'brano' : 'brani'}</span></span>
+                  <span className="playlist-link-text"><strong>{playlist.name}</strong><span className="muted small">{playlist.entries.length} {playlist.entries.length === 1 ? 'brano' : 'brani'}</span></span>
                 </a>
               </li>)}
-            </ul>}
+            </ul>
           </div>
         </nav>
 
-        <main className="content" id="home">
+        <main className="content">
           <header className="content-bar">
-            <span className="connection" role="status"><span className={`dot ${online ? 'online' : ''}`} />{online ? 'Server connesso' : 'Server non raggiungibile'}</span>
+            <h1>{title}</h1>
             <div className="bar-actions">
-              {scanning && <button className="pill" disabled={!online} onClick={() => void cancelLibraryRefresh()}>Annulla aggiornamento</button>}
-              <button className="pill" disabled={!online || scanning} onClick={() => void refreshLibrary()}>{scanning ? 'Aggiornamento in corso…' : 'Aggiorna libreria'}</button>
+              {view === 'library' && scanning && <button className="pill" disabled={!online} onClick={() => void cancelLibraryRefresh()}>Annulla</button>}
+              {view === 'library' && <button className="pill" disabled={!online || scanning} onClick={() => void refreshLibrary()}>{scanning ? 'Aggiornamento…' : 'Aggiorna'}</button>}
+              {view === 'soundboard' && player?.session && <button className="pill" disabled={!online || (atmosphere?.active_effect_ids.length ?? 0) === 0 || atmospherePending.includes('stop_effects')} onClick={() => void sendAtmosphereCommand('stop_effects', { fade_ms: 150 }, 'stop_effects')}>Ferma effetti</button>}
+              {view === 'playlist' && selectedPlaylist && <>
+                <button className="pill" disabled={playlistBusy} onClick={() => void deletePlaylist()}>Elimina</button>
+                <button className="action" disabled={!online || playlistBusy || selectedPlaylist.entries.length === 0} onClick={() => void playPlaylist()}>Riproduci</button>
+              </>}
+              <span className="connection" role="status" title={online ? 'Server connesso' : 'Server non raggiungibile'}><span className={`dot ${online ? 'online' : ''}`} /><span className="sr-only">{online ? 'Server connesso' : 'Server non raggiungibile'}</span></span>
             </div>
           </header>
-
-          <h1>La tua musica,<br />in tutta casa.</h1>
           {(message || scanMessage) && <p className="result" role="status">{scanMessage || message}</p>}
 
-          <SavedScenes assets={assets} playlists={playlists} online={Boolean(online)} session={atmosphere ?? undefined} refresh={() => refresh()} />
+          {view === 'library' && <section aria-label="Libreria">
+            {!online && !library ? <p className="notice">Server non raggiungibile.</p> : library && !library.root_available ? <p className="notice">La cartella della libreria non è disponibile.</p> : library && assets.length === 0 ? <p className="notice">La libreria è vuota. Aggiungi file audio nella cartella sorgente e premi Aggiorna.</p> : null}
+            {assets.length > 0 && <ul className="track-list">{assets.map((asset, index) => {
+              const availability = asset.availability ?? 'available'
+              const problem = availability === 'missing' ? 'File mancante' : availability === 'invalid' ? 'Formato non valido' : availability === 'changed' ? 'File modificato: aggiorna la libreria' : null
+              const localFolderUnavailable = asset.source_type === 'local' && library?.root_available === false
+              const current = asset.id === player?.current_asset_id
+              const playingThis = current && isPlaying
+              const unplayable = !online || scanning || localFolderUnavailable || availability !== 'available' || asset.status !== 'ready'
+              const onPlay = () => void (playingThis ? sendCommand('pause_music') : current && isPaused ? sendCommand('resume_session') : sendCommand('play_asset', { asset_id: asset.id }))
+              return <li className={`track-row track ${current ? 'current' : ''}`} key={asset.id}>
+                <button className="track-play" aria-label={`${playingThis ? 'Metti in pausa' : 'Riproduci'} ${asset.name}`} disabled={unplayable} onClick={onPlay}><span className="track-number">{index + 1}</span><span className="track-icon">{playingThis ? <PauseIcon size={18} /> : <PlayIcon size={18} />}</span></button>
+                <div className="track-title"><span className="cover" aria-hidden="true" style={coverStyle(asset.id)} /><span className="track-name"><strong>{asset.name}</strong>{(problem || localFolderUnavailable) && <span className="problem small">{localFolderUnavailable ? 'Cartella non disponibile' : problem}</span>}</span></div>
+                <span className="muted tabular">{asset.duration_seconds == null ? '—:—' : formatTime(asset.duration_seconds)}</span>
+                {selectedPlaylistId ? <button className="icon-button row-action" aria-label={`Aggiungi ${asset.name} a ${playlists.find((item) => item.id === selectedPlaylistId)?.name ?? 'playlist'}`} title="Aggiungi alla playlist" disabled={playlistBusy || availability !== 'available' || asset.status !== 'ready'} onClick={() => editPlaylistEntries((entries) => [...entries, { id: uuid(), asset_id: asset.id }])}><PlusIcon /></button> : <span />}
+              </li>
+            })}</ul>}
+          </section>}
 
-          <section className="section" id="library" aria-labelledby="library-title">
-            <div className="section-heading"><h2 id="library-title">Libreria</h2><span className="muted">{assets.length} file{library?.root ? <> · <code>{library.root}</code></> : null}</span></div>
-            {!library ? <p className="notice">Libreria non disponibile. Controlla la connessione con il server.</p> : !library.root_available && <p className="notice">La cartella della libreria non è disponibile. Controlla la configurazione sul server.</p>}
-            {library && assets.length === 0 && <p className="notice">La libreria è vuota. Aggiungi file audio nella cartella sorgente e aggiorna la libreria.</p>}
-            {assets.length > 0 && <>
-              <div className="track-row track-head" aria-hidden="true"><span>#</span><span>Titolo</span><span>Stato</span><span className="right">Durata</span><span /></div>
-              <ul className="track-list">{assets.map((asset, index) => {
-                const availability = asset.availability ?? 'available'
-                const availabilityText = availability === 'missing' ? 'File mancante nella cartella sorgente' : availability === 'invalid' ? 'Formato audio non valido' : availability === 'changed' ? 'File modificato; aggiorna la libreria' : asset.source_type === 'local' ? 'File locale' : 'File importato'
-                const localFolderUnavailable = asset.source_type === 'local' && library?.root_available === false
-                const current = asset.id === player?.current_asset_id
-                const playingThis = current && isPlaying
-                const unplayable = !online || scanning || localFolderUnavailable || availability !== 'available' || asset.status !== 'ready'
-                const onPlay = () => void (playingThis ? sendCommand('pause_music') : current && isPaused ? sendCommand('resume_session') : sendCommand('play_asset', { asset_id: asset.id }))
-                return <li className={`track-row track ${current ? 'current' : ''}`} key={asset.id}>
-                  <button className="track-play" aria-label={`${playingThis ? 'Metti in pausa' : 'Riproduci'} ${asset.name}`} disabled={unplayable} onClick={onPlay}><span className="track-number">{index + 1}</span><span className="track-icon">{playingThis ? <PauseIcon size={18} /> : <PlayIcon size={18} />}</span></button>
-                  <div className="track-title"><span className="cover" aria-hidden="true" style={coverStyle(asset.id)} /><strong>{asset.name}</strong></div>
-                  <span className="muted small">{localFolderUnavailable ? 'Cartella sorgente non disponibile' : availabilityText}</span>
-                  <span className="muted right tabular">{asset.duration_seconds == null ? '—:—' : formatTime(asset.duration_seconds)}</span>
-                  <button className="pill small" disabled={!selectedPlaylistId || playlistBusy || availability !== 'available' || asset.status !== 'ready'} aria-label={`Aggiungi ${asset.name} alla playlist`} onClick={() => editPlaylistEntries((entries) => [...entries, { id: uuid(), asset_id: asset.id }])}>Aggiungi</button>
-                </li>
-              })}</ul>
-            </>}
-          </section>
-
-          <section className="section" id="playlists" aria-labelledby="playlists-title">
-            <div className="section-heading"><h2 id="playlists-title">Playlist</h2>
-              <div className="bar-actions"><button className="pill" disabled={playlistBusy} onClick={() => void createPlaylist()}>Nuova playlist</button><button className="pill" disabled={!selectedPlaylistId || playlistBusy} onClick={() => void deletePlaylist()}>Elimina</button></div>
-            </div>
-            {playlists.length === 0 ? <p className="notice">Crea una playlist per salvare l’ordine dei brani.</p> : selectedPlaylist ? <>
-              <div className="playlist-heading"><strong>{selectedPlaylist.name}</strong><button className="action" disabled={!online || playlistBusy || selectedPlaylist.entries.length === 0} onClick={() => void playPlaylist()}>Riproduci playlist</button></div>
-              {selectedPlaylist.entries.length === 0 ? <p className="notice">Playlist vuota. Aggiungi brani dalla libreria qui sopra.</p> : <ol className="queue-list">{selectedPlaylist.entries.map((entry, index) => {
+          {view === 'playlist' && <section aria-label="Playlist">
+            {!selectedPlaylist ? <p className="notice">Crea una playlist con il + nella barra laterale, poi aggiungi brani dalla libreria.</p> : <>
+              {selectedPlaylist.entries.length === 0 ? <p className="notice">Playlist vuota. Aggiungi brani dalla libreria con il +.</p> : <ol className="queue-list">{selectedPlaylist.entries.map((entry, index) => {
                 const asset = assets.find((item) => item.id === entry.asset_id)
                 return <li key={entry.id} className="queue-entry"><span className="queue-number">{index + 1}</span><span className="queue-name">{asset?.name ?? 'File non presente in libreria'}</span><button aria-label={`Sposta ${asset?.name ?? 'brano'} in alto`} disabled={playlistBusy || index === 0} onClick={() => editPlaylistEntries((entries) => { const copy = [...entries]; [copy[index - 1], copy[index]] = [copy[index], copy[index - 1]]; return copy })}>↑</button><button aria-label={`Sposta ${asset?.name ?? 'brano'} in basso`} disabled={playlistBusy || index === selectedPlaylist.entries.length - 1} onClick={() => editPlaylistEntries((entries) => { const copy = [...entries]; [copy[index], copy[index + 1]] = [copy[index + 1], copy[index]]; return copy })}>↓</button><button aria-label={`Rimuovi ${asset?.name ?? 'brano'}`} disabled={playlistBusy} onClick={() => editPlaylistEntries((entries) => entries.filter((item) => item.id !== entry.id))}>Rimuovi</button></li>
               })}</ol>}
-            </> : null}
-          </section>
+              <label className="crossfade-control">Dissolvenza tra brani <span className="tabular">{crossfadeValue}s</span><input aria-label="Dissolvenza tra brani" type="range" min="0" max="10" step="1" value={crossfadeValue} disabled={!online} onChange={(event) => setCrossfadeValue(Number(event.target.value))} onPointerUp={(event) => void playbackOptions({ crossfade_seconds: Number(event.currentTarget.value) })} onKeyUp={(event) => void playbackOptions({ crossfade_seconds: Number(event.currentTarget.value) })} /></label>
+            </>}
+          </section>}
 
-          <section className="section atmosphere-panel" id="soundboard" aria-labelledby="atmosphere-title">
-            <div className="section-heading"><h2 id="atmosphere-title">Soundboard e atmosfera</h2><span className="muted">{atmosphere?.active_effect_ids.length ?? 0} effetti attivi</span></div>
-            {!player?.session ? <p className="notice">Stato audio non disponibile. Collega il motore per usare effetti e ambienti.</p> : <>
+          {view === 'scenes' && <SavedScenes assets={assets} playlists={playlists} online={Boolean(online)} session={atmosphere ?? undefined} refresh={() => refresh()} />}
+
+          {view === 'soundboard' && <section aria-label="Soundboard">
+            {!player?.session ? <p className="notice">Motore audio non raggiungibile.</p> : <>
               {atmosphere?.mix_error && <p className="notice" role="alert">Errore del motore audio: {codeText[atmosphere.mix_error] ?? 'decodifica o missaggio non riusciti'}.</p>}
-              <div className="soundboard-heading"><h3>Effetti sonori</h3><button className="pill" disabled={!online || (atmosphere?.active_effect_ids.length ?? 0) === 0 || atmospherePending.includes('stop_effects')} onClick={() => void sendAtmosphereCommand('stop_effects', { fade_ms: 150 }, 'stop_effects')}>Ferma effetti</button></div>
-              {effectAssets.length === 0 ? <p className="notice">Nessun effetto pronto. Aggiungi file audio di massimo 10 secondi nella cartella sorgente.</p> : <>
-                <label className="gain-control">Volume al tocco <span>{Math.round(effectGain * 100)}%</span><input aria-label="Volume dei nuovi effetti" type="range" min="0" max="1" step="0.01" value={effectGain} onChange={(event) => setEffectGain(Number(event.target.value))} /></label>
-                <div className="soundboard-grid">{(atmosphere?.bindings?.length ? atmosphere.bindings.map((binding) => ({ asset: assets.find((item) => item.id === binding.asset_id), binding })) : effectAssets.map((asset) => ({ asset, binding: null }))).filter((item): item is { asset: Asset; binding: NonNullable<typeof item.binding> } | { asset: Asset; binding: null } => Boolean(item.asset)).map(({ asset, binding }) => {
-                  const pending = atmospherePending.includes(`effect-${binding?.id ?? asset.id}`)
-                  const label = binding?.label ?? asset.name
-                  const hue = tileHue(asset.id)
-                  return <button className={`sound-tile ${pending ? 'pending' : ''}`} style={{ '--tile': `hsl(${hue} 55% 26%)` } as CSSProperties} key={binding?.id ?? asset.id} disabled={!online} aria-label={`Riproduci effetto ${label}`} onClick={() => void sendAtmosphereCommand('trigger_effect', { asset_id: asset.id, gain: binding?.gain ?? effectGain }, `effect-${binding?.id ?? asset.id}`)}><span className="tile-tag" aria-hidden="true">Effetto</span><span className="tile-bottom"><strong>{label}</strong><small>{pending ? 'Invio…' : formatTime(asset.duration_seconds ?? 0)}</small></span></button>
-                })}</div>
-              </>}
-              <div className="atmosphere-grid">
-                <div className="card">
-                  <div className="soundboard-heading"><h3>Ambienti in ciclo</h3><span className="muted">{activeLayers.length}/2</span></div>
-                  {activeLayers.length === 0 ? <p className="notice">Nessun ambiente attivo.</p> : <ul className="active-layers">{activeLayers.map((layer) => <li key={layer.id}><span className="cover" aria-hidden="true" style={coverStyle(layer.asset_id)} /><span className="layer-name">{assets.find((asset) => asset.id === layer.asset_id)?.name ?? 'File non presente in libreria'}</span><button className="pill" disabled={!online || atmospherePending.includes(`layer-${layer.id}`)} onClick={() => void sendAtmosphereCommand('stop_ambience', { layer_id: layer.id, fade_ms: 250 }, `layer-${layer.id}`)}>Rimuovi</button></li>)}</ul>}
-                  {readyAssets.length === 0 ? <p className="notice">Nessun file audio pronto nella libreria.</p> : <div className="add-ambience"><label htmlFor="ambience-select">Aggiungi dalla libreria</label><select id="ambience-select" value={ambienceSelection || readyAssets[0]?.id || ''} onChange={(event) => setAmbienceSelection(event.target.value)}>{readyAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select><label className="gain-control">Volume iniziale <span>{Math.round(ambienceGain * 100)}%</span><input aria-label="Volume iniziale ambiente" type="range" min="0" max="1" step="0.01" value={ambienceGain} onChange={(event) => setAmbienceGain(Number(event.target.value))} /></label><button className="pill" disabled={!online || activeLayers.length >= 2 || !ambienceSelection && !readyAssets[0]} onClick={() => { const assetId = ambienceSelection || readyAssets[0]?.id; if (assetId) void sendAtmosphereCommand('start_ambience', { asset_id: assetId, gain: ambienceGain }, `ambience-${assetId}`) }}>Aggiungi ambiente</button></div>}
-                </div>
-                <div className="card">
-                  <div className="soundboard-heading"><h3>Mixer</h3></div>
-                  <div className="atmosphere-controls">
-                    {mixSlider('music_gain', 'Musica', 'Volume musica')}
-                    {mixSlider('ambience_gain', 'Ambienti', 'Volume ambienti')}
-                    {mixSlider('effects_gain', 'Effetti', 'Volume effetti')}
+              {effectAssets.length === 0 ? <p className="notice">Nessun effetto pronto. Aggiungi file audio di massimo 10 secondi nella cartella sorgente.</p> : <div className="soundboard-grid">{(atmosphere?.bindings?.length ? atmosphere.bindings.map((binding) => ({ asset: assets.find((item) => item.id === binding.asset_id), binding })) : effectAssets.map((asset) => ({ asset, binding: null }))).filter((item): item is { asset: Asset; binding: NonNullable<typeof item.binding> } | { asset: Asset; binding: null } => Boolean(item.asset)).map(({ asset, binding }) => {
+                const pending = atmospherePending.includes(`effect-${binding?.id ?? asset.id}`)
+                const label = binding?.label ?? asset.name
+                const hue = tileHue(asset.id)
+                return <button className={`sound-tile ${pending ? 'pending' : ''}`} style={{ '--tile': `hsl(${hue} 55% 26%)` } as CSSProperties} key={binding?.id ?? asset.id} disabled={!online} aria-label={`Riproduci effetto ${label}`} onClick={() => void sendAtmosphereCommand('trigger_effect', { asset_id: asset.id, gain: binding?.gain ?? effectGain }, `effect-${binding?.id ?? asset.id}`)}><strong>{label}</strong><small>{formatTime(asset.duration_seconds ?? 0)}</small></button>
+              })}</div>}
+
+              <details className="more">
+                <summary>Mixer e ambienti</summary>
+                <div className="atmosphere-grid">
+                  <div className="card">
+                    <h3>Mixer</h3>
+                    <div className="atmosphere-controls">
+                      {mixSlider('music_gain', 'Musica', 'Volume musica')}
+                      {mixSlider('ambience_gain', 'Ambienti', 'Volume ambienti')}
+                      {mixSlider('effects_gain', 'Effetti', 'Volume effetti')}
+                      <label className="gain-control-row">Volume al tocco <span>{Math.round(effectGain * 100)}%</span><input aria-label="Volume dei nuovi effetti" type="range" min="0" max="1" step="0.01" value={effectGain} onChange={(event) => setEffectGain(Number(event.target.value))} /></label>
+                    </div>
+                    <div className="session-actions"><button className="pill" disabled={!online || atmospherePending.includes('stop_session')} onClick={() => void sendAtmosphereCommand('stop_session', { fade_ms: 350 }, 'stop_session')}>Ferma tutta la sessione</button></div>
                   </div>
-                  <div className="session-actions"><button className="pill" disabled={!online || atmospherePending.includes('stop_session')} onClick={() => void sendAtmosphereCommand('stop_session', { fade_ms: 350 }, 'stop_session')}>Ferma tutta la sessione</button></div>
+                  <div className="card">
+                    <h3>Ambienti in ciclo <span className="muted">{activeLayers.length}/2</span></h3>
+                    {activeLayers.length > 0 && <ul className="active-layers">{activeLayers.map((layer) => <li key={layer.id}><span className="cover" aria-hidden="true" style={coverStyle(layer.asset_id)} /><span className="layer-name">{assets.find((asset) => asset.id === layer.asset_id)?.name ?? 'File non presente in libreria'}</span><button className="pill" disabled={!online || atmospherePending.includes(`layer-${layer.id}`)} onClick={() => void sendAtmosphereCommand('stop_ambience', { layer_id: layer.id, fade_ms: 250 }, `layer-${layer.id}`)}>Rimuovi</button></li>)}</ul>}
+                    {readyAssets.length === 0 ? <p className="notice">Nessun file audio pronto nella libreria.</p> : <div className="add-ambience"><label htmlFor="ambience-select" className="sr-only">Aggiungi ambiente dalla libreria</label><select id="ambience-select" value={ambienceSelection || readyAssets[0]?.id || ''} onChange={(event) => setAmbienceSelection(event.target.value)}>{readyAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select><label className="gain-control">Volume iniziale <span>{Math.round(ambienceGain * 100)}%</span><input aria-label="Volume iniziale ambiente" type="range" min="0" max="1" step="0.01" value={ambienceGain} onChange={(event) => setAmbienceGain(Number(event.target.value))} /></label><button className="pill" disabled={!online || activeLayers.length >= 2 || !ambienceSelection && !readyAssets[0]} onClick={() => { const assetId = ambienceSelection || readyAssets[0]?.id; if (assetId) void sendAtmosphereCommand('start_ambience', { asset_id: assetId, gain: ambienceGain }, `ambience-${assetId}`) }}>Aggiungi ambiente</button></div>}
+                  </div>
                 </div>
-              </div>
+              </details>
               {atmosphereMessage && <p className="result" role="status">{atmosphereMessage}</p>}
             </>}
-          </section>
+          </section>}
 
-          <section className="section receivers" id="receivers" aria-labelledby="receivers-title">
-            <div className="section-heading"><h2 id="receivers-title">Ricevitori</h2><span className="muted">{receivers?.devices.length ?? 0}</span></div>
+          {view === 'receivers' && <section aria-label="Ricevitori">
             {!receivers || receivers.status !== 'ready' ? <p className="notice">{explain(receivers?.code ?? 'not_configured')}</p> : receivers.devices.length === 0 ? <p className="notice">Nessun ricevitore trovato.</p> : <ul className="receiver-list">
               {receivers.devices.map((device) => <li className="receiver" key={device.id}>
                 {device.capabilities.mute
                   ? <button className={`receiver-icon ${device.connected ? 'online' : ''} ${device.muted ? 'muted' : ''}`} aria-label={device.muted ? `Riattiva l’audio di ${device.title}` : `Silenzia ${device.title}`} aria-pressed={Boolean(device.muted)} title={device.muted ? 'Riattiva audio' : 'Silenzia'} disabled={!device.connected} onClick={() => void setReceiver(device.id, { muted: !device.muted })}>{device.muted ? <MutedIcon /> : <VolumeIcon />}</button>
                   : <span className={`receiver-icon ${device.connected ? 'online' : ''}`} aria-hidden="true"><VolumeIcon /></span>}
                 <div className="receiver-title"><strong>{device.title}</strong><span className="muted small">{device.connected ? 'Online' : 'Offline'}</span></div>
-                {device.capabilities.volume && <label className="receiver-volume">Volume ricevitore <input key={`${device.id}:${device.volume_percent}`} type="range" min="0" max="100" defaultValue={device.volume_percent ?? 0} disabled={!device.connected} onPointerUp={(event) => void setReceiver(device.id, { volume_percent: Number(event.currentTarget.value) })} onKeyUp={(event) => void setReceiver(device.id, { volume_percent: Number(event.currentTarget.value) })} /><span>{device.volume_percent ?? '—'}%</span></label>}              </li>)}
+                {device.capabilities.volume && <label className="receiver-volume"><span className="sr-only">Volume {device.title}</span><input key={`${device.id}:${device.volume_percent}`} type="range" min="0" max="100" defaultValue={device.volume_percent ?? 0} disabled={!device.connected} onPointerUp={(event) => void setReceiver(device.id, { volume_percent: Number(event.currentTarget.value) })} onKeyUp={(event) => void setReceiver(device.id, { volume_percent: Number(event.currentTarget.value) })} /><span>{device.volume_percent ?? '—'}%</span></label>}
+              </li>)}
             </ul>}
-          </section>
-
-          <p className="footnote">Lo stato di un comando indica l’esito nel motore audio o nel ricevitore e non conferma da solo che l’audio sia udibile. Controllo locale in sviluppo, limitato a questa origine: non esporre il server su una rete pubblica.</p>
+          </section>}
         </main>
       </div>
 
       <section className="playerbar" aria-label="Lettore condiviso">
         <div className="now-playing">
           <span className="cover large" aria-hidden="true" style={player?.current_asset_id ? coverStyle(player.current_asset_id) : undefined}>{player?.current_asset_id ? null : <MusicIcon />}</span>
-          <div className="now-text"><strong>{player?.current_asset_id ? currentAsset?.name ?? 'Traccia in riproduzione' : 'Nessuna traccia'}</strong><span className="muted small">{playerStatusText(player?.status)} · Uscita PCM: {health?.integrations.audio_output?.status ?? 'non disponibile'}{player?.error ? ` · ${codeText[player.error] ?? 'Errore del lettore'}` : ''}</span></div>
+          <div className="now-text"><strong>{player?.current_asset_id ? currentAsset?.name ?? 'Traccia in riproduzione' : 'Nessuna traccia'}</strong>{(player?.error || outputIssue || (player?.status && !['playing', 'idle', 'stopped'].includes(player.status))) && <span className="muted small">{player?.error ? codeText[player.error] ?? 'Errore del lettore' : outputIssue ? 'Uscita audio non pronta' : playerStatusText(player?.status)}</span>}</div>
         </div>
 
         <div className="transport">
@@ -454,10 +459,8 @@ export default function App() {
         </div>
 
         <div className="player-side">
-          <label className="crossfade-control">Dissolvenza <span className="tabular">{crossfadeValue}s</span><input aria-label="Dissolvenza tra brani" type="range" min="0" max="10" step="1" value={crossfadeValue} disabled={!online} onChange={(event) => setCrossfadeValue(Number(event.target.value))} onPointerUp={(event) => void playbackOptions({ crossfade_seconds: Number(event.currentTarget.value) })} onKeyUp={(event) => void playbackOptions({ crossfade_seconds: Number(event.currentTarget.value) })} /></label>
-          <button className="pill" disabled={!online || !hasTrack} onClick={() => void sendCommand('stop_music')}>Ferma musica</button>
-          <button className="pill" disabled={!online || !hasTrack} onClick={() => void sendCommand('stop_session', { fade_ms: 0 })}>Ferma tutto</button>
           <span className="master"><VolumeIcon />{player?.session ? <input aria-label="Volume generale" type="range" min="0" max="1" step="0.01" value={mix.master_gain} disabled={!online || atmospherePending.includes('mix-master_gain')} onChange={(event) => setPlayer((current) => current?.session ? { ...current, session: { ...current.session, mix: { ...mix, master_gain: Number(event.target.value) } } } : current)} onPointerUp={(event) => void updateMix('master_gain', Number(event.currentTarget.value))} onKeyUp={(event) => void updateMix('master_gain', Number((event.currentTarget as HTMLInputElement).value))} /> : <input aria-label="Volume generale" type="range" min="0" max="1" value="1" disabled readOnly />}</span>
+          <button className="icon-button" aria-label="Ferma tutto" title="Ferma tutto" disabled={!online || !hasTrack} onClick={() => void sendCommand('stop_session', { fade_ms: 0 })}><StopIcon /></button>
         </div>
       </section>
     </div>
