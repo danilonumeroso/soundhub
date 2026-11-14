@@ -84,6 +84,16 @@ export default function App() {
   const [atmospherePending, setAtmospherePending] = useState<string[]>([])
   const [atmosphereMessage, setAtmosphereMessage] = useState('')
   const [view, setView] = useState<View>(() => readView())
+  // The engine reports the position only on each poll; between polls the bar advances locally (display only).
+  const [playerAt, setPlayerAt] = useState(0)
+  const [, setClock] = useState(0)
+  const [dragPosition, setDragPosition] = useState<number | null>(null)
+  const playingNow = player?.status === 'playing'
+  useEffect(() => {
+    if (!playingNow) return
+    const timer = window.setInterval(() => setClock(performance.now()), 250)
+    return () => window.clearInterval(timer)
+  }, [playingNow])
   const go = (next: View) => setView(next)
   useEffect(() => { const sync = () => setView(readView()); window.addEventListener("hashchange", sync); return () => window.removeEventListener("hashchange", sync) }, [])
 
@@ -117,6 +127,7 @@ export default function App() {
       if (playerResponse.ok) {
         const nextPlayer = await playerResponse.json() as PlayerFull
         setPlayer(nextPlayer)
+        setPlayerAt(performance.now())
         if (typeof nextPlayer.crossfade_seconds === 'number') setCrossfadeValue(nextPlayer.crossfade_seconds)
       }
       if (playlistsResponse.ok) {
@@ -302,6 +313,10 @@ export default function App() {
   const activeLayers = atmosphere?.layers ?? []
   const currentAsset = assets.find((asset) => asset.id === player?.current_asset_id)
   const isPlaying = player?.status === 'playing'
+  const reportedPosition = player?.position_seconds ?? null
+  const shownPosition = reportedPosition == null ? null : Math.min(player?.duration_seconds ?? Infinity, isPlaying ? reportedPosition + Math.max(0, performance.now() - playerAt) / 1000 : reportedPosition)
+  // Seek only after the user actually moved the slider (a plain Tab or key release must not re-seek).
+  async function commitSeek(position: number) { if (dragPosition === null) return; await seek(position); setDragPosition(null) }
   const isPaused = player?.status === 'paused'
   const loopMode = player?.loop ?? 'off'
   const nextLoopMode = loopMode === 'off' ? 'playlist' : loopMode === 'playlist' ? 'track' : 'off'
@@ -458,7 +473,7 @@ export default function App() {
             <button className="icon-button" aria-label="Brano successivo" disabled={!online || !(player?.queue?.length)} onClick={() => void sendCommand('next_music')}><NextIcon /></button>
             <button className={`icon-button ${loopMode !== 'off' ? 'active' : ''}`} aria-label={`${loopLabel}. Cambia modalità`} disabled={!online} onClick={() => void playbackOptions({ loop: nextLoopMode })}><RepeatIcon />{loopMode === 'track' && <span className="badge" aria-hidden="true">1</span>}</button>
           </div>
-          <label className="seek-control"><span className="tabular">{player?.position_seconds == null ? '—:—' : formatTime(player.position_seconds)}</span><input aria-label="Posizione del brano" type="range" min="0" max={player?.duration_seconds ?? 0} step="1" value={Math.min(player?.position_seconds ?? 0, player?.duration_seconds ?? 0)} disabled={!online || player?.duration_seconds == null || !player.current_asset_id} onChange={(event) => setPlayer((current) => current ? { ...current, position_seconds: Number(event.target.value) } : current)} onPointerUp={(event) => void seek(Number(event.currentTarget.value))} onKeyUp={(event) => void seek(Number(event.currentTarget.value))} /><span className="tabular">{player?.duration_seconds == null ? '—:—' : formatTime(player.duration_seconds)}</span></label>
+          <label className="seek-control"><span className="tabular">{(dragPosition ?? shownPosition) == null ? '—:—' : formatTime((dragPosition ?? shownPosition) as number)}</span><input aria-label="Posizione del brano" type="range" min="0" max={player?.duration_seconds ?? 0} step="1" value={Math.min(dragPosition ?? shownPosition ?? 0, player?.duration_seconds ?? 0)} disabled={!online || player?.duration_seconds == null || !player.current_asset_id} onChange={(event) => setDragPosition(Number(event.target.value))} onPointerUp={(event) => void commitSeek(Number(event.currentTarget.value))} onKeyUp={(event) => void commitSeek(Number(event.currentTarget.value))} /><span className="tabular">{player?.duration_seconds == null ? '—:—' : formatTime(player.duration_seconds)}</span></label>
         </div>
 
         <div className="player-side">

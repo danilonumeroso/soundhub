@@ -37,6 +37,16 @@ sudo systemctl restart soundhub-engine
 
 Client volumes are kept by Snapserver in the service user's `~/.config/snapserver`.
 
+## Optional: Spotify Connect (needs Spotify Premium)
+
+Snapserver can expose the Pi as a Spotify Connect device through `librespot`, as a second stream next to SoundHub. Each group of receivers listens to one stream at a time, so Spotify is not mixed with the soundboard, and leveling and crossfade do not apply to it. Play and pause stay in the Spotify app.
+
+1. Install a `librespot` binary on the Pi. It is not in the Debian 13 archive; the [Raspotify](https://github.com/dtcooper/raspotify) release `.deb` for arm64 ships `/usr/bin/librespot`. Download it from the releases page, inspect it, then `sudo apt install ./raspotify_*_arm64.deb` and `sudo systemctl disable --now raspotify` (only the binary is needed; Snapserver starts it).
+2. Re-run `sudo ~/soundhub/scripts/install-pi-services.sh`. It appends the `librespot` source to `/etc/soundhub/snapserver.conf` when the binary exists, then restarts the services.
+3. In the Spotify app choose the device **SoundHub**, and select the Spotify stream for the receiver group in a Snapcast client. SoundHub does not switch streams yet.
+
+To remove it, delete the `source = librespot://` line from `/etc/soundhub/snapserver.conf` and restart `soundhub-snapserver`. Unofficial and untested here: librespot reimplements the Spotify protocol.
+
 ## Roll back
 
 ```bash

@@ -30,6 +30,11 @@ command -v snapserver >/dev/null || { echo "snapserver is not installed." >&2; e
 
 install -d -m 0755 /etc/soundhub
 install -m 0644 "$APPDIR/deploy/snapserver.conf" /etc/soundhub/snapserver.conf
+# Optional Spotify Connect stream, only when a librespot binary is installed (see docs/pi-services.md).
+if LIBRESPOT="$(command -v librespot 2>/dev/null)"; then
+  echo "source = librespot://$LIBRESPOT?name=Spotify&devicename=SoundHub" >> /etc/soundhub/snapserver.conf
+  echo "Added the Spotify Connect stream (device name: SoundHub)."
+fi
 if [ ! -e /etc/soundhub/soundhub.env ]; then
   install -m 0644 "$APPDIR/deploy/soundhub.env.example" /etc/soundhub/soundhub.env
   echo "Created /etc/soundhub/soundhub.env: check SOUNDHUB_MEDIA_ROOT."
