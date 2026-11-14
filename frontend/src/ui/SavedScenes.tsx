@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { coverStyle } from './icons'
 
 type Asset = { id: string; name: string; status: string; duration_seconds: number | null; availability?: string }
 type Playlist = { id: string; name: string }
@@ -24,6 +25,7 @@ export default function SavedScenes({ assets, playlists, online, session, refres
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [scenesLoaded, setScenesLoaded] = useState(false)
+  useEffect(() => { if (!message) return; const timer = window.setTimeout(() => setMessage(''), 7000); return () => window.clearTimeout(timer) }, [message])
   const readyAssets = useMemo(() => assets.filter(available), [assets])
   const effectAssets = readyAssets.filter((asset) => asset.duration_seconds != null && asset.duration_seconds <= 10)
   const selected = scenes.find((scene) => scene.id === selectedId)
@@ -108,12 +110,12 @@ export default function SavedScenes({ assets, playlists, online, session, refres
   function addBinding() { if (!effectAssets[0] || draft.bindings.length >= 8) return; const asset = effectAssets[0]; patchDraft({ bindings: [...draft.bindings, { id: makeId(), asset_id: asset.id, label: asset.name, gain: 0.8, retrigger: 'overlap' }] }) }
   const assetName = (id: string) => assets.find((asset) => asset.id === id)?.name ?? 'File non disponibile'
 
-  return <section className="scenes-panel" aria-labelledby="scenes-title">
-    <div className="receiver-heading"><h2 id="scenes-title">Scene salvate</h2><span>{scenes.length}</span></div>
+  return <section className="section scenes-panel" id="scenes" aria-labelledby="scenes-title">
+    <div className="section-heading"><h2 id="scenes-title">Scene</h2><span className="muted">{scenes.length} salvate</span></div>
     {session?.dirty && <p className="scene-dirty" role="status">La sessione attiva è diversa dalla scena salvata. Salvala esplicitamente per conservarla.</p>}
     {session?.pending_scene_command_id && <p className="notice" role="status">Preparazione della scena in corso…</p>}
     <div className="scene-actions"><button className="secondary" disabled={!online || busy} onClick={startNew}>Nuova scena</button><button className="secondary" disabled={!online || busy || !session} onClick={() => void saveSessionAs()}>Salva come nuova scena</button></div>
-    {!scenesLoaded ? <p className="notice">Caricamento delle scene…</p> : scenes.length === 0 ? <p className="notice">Non ci sono scene salvate. Crea una scena oppure salva la sessione attuale.</p> : <label className="playlist-select">Scena<select value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setEditing(false) }}>{scenes.map((scene) => <option key={scene.id} value={scene.id}>{scene.title}</option>)}</select></label>}
+    {!scenesLoaded ? <p className="notice">Caricamento delle scene…</p> : scenes.length === 0 ? <p className="notice">Non ci sono scene salvate. Crea una scena oppure salva la sessione attuale.</p> : <div className="scene-grid">{scenes.map((scene) => <button key={scene.id} className="scene-card" aria-pressed={scene.id === selectedId} onClick={() => { setSelectedId(scene.id); setEditing(false) }}><span className="scene-cover" aria-hidden="true" style={coverStyle(scene.id)} /><span className="scene-card-text"><strong>{scene.title}</strong><span className="muted small">{scene.music ? (scene.music.source_kind === 'playlist' ? 'Playlist' : 'Brano singolo') : 'Senza musica'} · {scene.layers.length} ambienti · {scene.bindings.length} effetti</span></span>{session?.selected_scene_id === scene.id && <span className="scene-active">In corso</span>}</button>)}</div>}
     {selected && !editing && <>
       <div className="scene-summary"><div><strong>{selected.title}</strong>{session?.selected_scene_id === selected.id && <span className="scene-active">Attiva</span>}<p className="footnote">{selected.tags.length ? selected.tags.join(' · ') : 'Nessun tag'} · dissolvenza {selected.transition_ms / 1000}s</p><p className="footnote">{selected.music ? `Musica: ${selected.music.source_kind === 'asset' ? assetName(selected.music.source_id) : playlists.find((item) => item.id === selected.music?.source_id)?.name ?? 'Playlist non disponibile'}` : 'Nessuna sorgente musicale'} · {selected.layers.length} ambienti · {selected.bindings.length} effetti disponibili</p></div></div>
       <div className="scene-actions"><button className="action" disabled={!online || busy} onClick={() => void activate()}>Attiva scena</button><button className="secondary" disabled={busy} onClick={editSelected}>Modifica</button><button className="secondary" disabled={busy} onClick={() => void duplicate()}>Duplica</button><button className="secondary" disabled={busy} onClick={() => void remove()}>Elimina</button></div>
