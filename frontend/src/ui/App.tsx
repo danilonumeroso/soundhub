@@ -32,6 +32,8 @@ const codeText: Record<string, string> = {
   outcome_unknown: 'Esito non verificabile', unsupported_capability: 'Funzione non supportata dal ricevitore',
   receiver_offline: 'Ricevitore non connesso',
 }
+// Only failed or cancelled scans deserve a message; progress and success are visible in the interface itself.
+const scanProblem = (scan: Parameters<typeof describeScan>[0]) => scan.status === 'failed' || scan.status === 'cancelled' ? describeScan(scan) : ''
 const explain = (code?: string | null) => code ? (codeText[code] ?? `Operazione non riuscita (${code})`) : 'Comando applicato dal motore; questo non conferma l’audio udibile.'
 const playerStatusText = (status?: string | null) => ({ playing: 'In riproduzione', buffering: 'Preparazione del brano', paused: 'In pausa', idle: 'In attesa', stopped: 'Fermato', ended: 'Fine playlist', degraded: 'Connessione degradata', unavailable: 'Lettore non disponibile' }[status ?? ''] ?? 'Stato non disponibile')
 type View = 'library' | 'scenes' | 'soundboard' | 'receivers' | 'playlist'
@@ -104,7 +106,7 @@ export default function App() {
           if (nextLibrary.scan.status === 'running') setScanning(true)
           else if (scanning) {
             setScanning(false)
-            setScanMessage(describeScan(nextLibrary.scan))
+            setScanMessage(scanProblem(nextLibrary.scan))
           }
         } catch {
           setScanMessage('Risposta della libreria non valida. Riprova tra qualche istante.')
@@ -146,7 +148,7 @@ export default function App() {
   async function sendCommand(type: string, payload: Record<string, unknown> = {}) {
     // Controls stay visually enabled while a command is in flight (no dimming flash); repeated clicks are ignored instead.
     if (busy) return
-    setBusy(true); setMessage('Invio del comando…')
+    setBusy(true); setMessage('')
     try {
       const { response, result: value } = await postJSON('/api/v1/commands', { command_id: uuid(), type, payload })
       const result = value as CommandResult
@@ -154,7 +156,7 @@ export default function App() {
         const detail = (value as { detail?: string })?.detail
         throw new Error(detail && codeText[detail] ? detail : response.status === 503 ? 'engine_unavailable' : 'outcome_unknown')
       }
-      setMessage(result.status === 'rejected' ? explain(result.code) : result.status === 'applied' ? explain() : result.status === 'accepted' ? 'Comando accettato; preparazione in corso.' : result.status === 'uncertain' ? explain('outcome_unknown') : `Comando non completato: ${result.status === 'failed' ? 'operazione non riuscita' : 'stato non disponibile'}${result.code ? ` — ${explain(result.code)}` : ''}`)
+      setMessage(result.status === 'rejected' ? explain(result.code) : result.status === 'applied' ? '' : result.status === 'accepted' ? '' : result.status === 'uncertain' ? explain('outcome_unknown') : `Comando non completato: ${result.status === 'failed' ? 'operazione non riuscita' : 'stato non disponibile'}${result.code ? ` — ${explain(result.code)}` : ''}`)
       if (result.status === 'applied') await refresh()
     } catch (error) { setMessage(error instanceof Error && codeText[error.message] ? explain(error.message) : explain('outcome_unknown')) }
     finally { setBusy(false) }
@@ -162,7 +164,7 @@ export default function App() {
 
   async function sendAtmosphereCommand(type: string, payload: Record<string, unknown>, key = type) {
     setAtmospherePending((current) => [...current, key])
-    setAtmosphereMessage('Invio del comando…')
+    setAtmosphereMessage('')
     try {
       const { response, result } = await postJSON('/api/v1/commands', { command_id: uuid(), type, payload })
       const command = result as CommandResult
@@ -175,7 +177,7 @@ export default function App() {
       } else if (command.status === 'uncertain') {
         setAtmosphereMessage(explain('outcome_unknown'))
       } else {
-        setAtmosphereMessage(command.status === 'accepted' ? 'Comando accettato; aggiornamento dello stato in corso.' : 'Comando applicato; lo stato audio è in aggiornamento.')
+        setAtmosphereMessage('')
         await refresh()
       }
     } catch (error) {
@@ -200,7 +202,7 @@ export default function App() {
       const saved = await response.json() as Playlist
       setPlaylists((current) => method === 'POST' ? [...current, saved] : current.map((item) => item.id === saved.id ? saved : item))
       setSelectedPlaylistId(saved.id)
-      setMessage('Playlist salvata.')
+      setMessage('')
     } catch { setMessage('Impossibile salvare la playlist.') }
     finally { setPlaylistBusy(false) }
   }
@@ -220,7 +222,7 @@ export default function App() {
       if (!response.ok) throw new Error()
       setPlaylists((current) => current.filter((item) => item.id !== playlist.id))
       setSelectedPlaylistId('')
-      setMessage('Playlist eliminata.')
+      setMessage('')
     } catch { setMessage('Impossibile eliminare la playlist.') }
     finally { setPlaylistBusy(false) }
   }
@@ -249,14 +251,14 @@ export default function App() {
   }
 
   async function refreshLibrary() {
-    setScanning(true); setScanMessage('Aggiornamento della libreria in corso…')
+    setScanning(true); setScanMessage('')
     try {
       const response = await fetchWithTimeout('/api/v1/library/refresh', { method: 'POST' })
       if (!response.ok) throw new Error(response.status === 409 ? 'scan_busy' : 'scan_failed')
       const scan = readScan(await response.json())
       setLibrary((current) => applyScan(current, scan))
       setScanning(scan.status === 'running')
-      setScanMessage(describeScan(scan))
+      setScanMessage(scanProblem(scan))
     } catch (error) {
       setScanning(error instanceof Error && error.message === 'scan_busy')
       setScanMessage(error instanceof Error && error.message === 'scan_busy' ? 'È già in corso un aggiornamento della libreria.' : 'Impossibile aggiornare la libreria. Verifica che la cartella sia disponibile.')
@@ -270,7 +272,7 @@ export default function App() {
       const result = readScan(await response.json())
       setLibrary((current) => applyScan(current, result))
       setScanning(result.status === 'running')
-      setScanMessage(result.status === 'running' ? 'Annullamento dell’aggiornamento in corso…' : describeScan(result))
+      setScanMessage(result.status === 'running' ? '' : scanProblem(result))
     } catch {
       setScanMessage('Impossibile annullare l’aggiornamento della libreria.')
     }
@@ -284,7 +286,7 @@ export default function App() {
       const body = result as { results?: Array<{ status: string; code?: string }> }
       if (!response.ok) throw new Error(explain((body as { detail?: string }).detail))
       const item = body.results?.[0]
-      setMessage(item?.status === 'applied' ? 'Controllo ricevitore applicato.' : explain(item?.code))
+      setMessage(item?.status === 'applied' ? '' : explain(item?.code))
       const controller = new AbortController()
       const timeout = window.setTimeout(() => controller.abort(), 8000)
       try { await refresh(controller.signal) } finally { window.clearTimeout(timeout) }
@@ -350,6 +352,7 @@ export default function App() {
           <header className="content-bar">
             <h1>{title}</h1>
             <div className="bar-actions">
+              {view === 'library' && (library?.loudness_pending ?? 0) > 0 && !scanning && <span className="muted small" role="status">Analisi del volume: {library?.loudness_pending} da fare</span>}
               {view === 'library' && scanning && <button className="pill" disabled={!online} onClick={() => void cancelLibraryRefresh()}>Annulla</button>}
               {view === 'library' && <button className="pill" disabled={!online || scanning} onClick={() => void refreshLibrary()}>{scanning ? 'Aggiornamento…' : 'Aggiorna'}</button>}
               {view === 'soundboard' && player?.session && <button className="pill" disabled={!online || (atmosphere?.active_effect_ids.length ?? 0) === 0 || atmospherePending.includes('stop_effects')} onClick={() => void sendAtmosphereCommand('stop_effects', { fade_ms: 150 }, 'stop_effects')}>Ferma effetti</button>}

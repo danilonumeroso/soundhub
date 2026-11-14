@@ -45,32 +45,32 @@ export default function SavedScenes({ assets, playlists, online, session, refres
   }
   useEffect(() => { void loadScenes() }, [])
 
-  function startNew() { setDraft(initialScene()); setEditingSceneId(null); setEditing(true); setMessage('Nuova scena: le modifiche diventano persistenti solo dopo il salvataggio.') }
-  function editSelected() { if (selected) { const { id: _id, ...copy } = structuredClone(selected); if (copy.music && !copy.music.loop_mode) copy.music.loop_mode = copy.music.loop ? (copy.music.source_kind === 'playlist' ? 'playlist' : 'track') : 'off'; setDraft(copy); setEditingSceneId(selected.id); setEditing(true); setMessage('Modifica della definizione salvata. La sessione attiva non cambia.') } }
+  function startNew() { setDraft(initialScene()); setEditingSceneId(null); setEditing(true); setMessage('') }
+  function editSelected() { if (selected) { const { id: _id, ...copy } = structuredClone(selected); if (copy.music && !copy.music.loop_mode) copy.music.loop_mode = copy.music.loop ? (copy.music.source_kind === 'playlist' ? 'playlist' : 'track') : 'off'; setDraft(copy); setEditingSceneId(selected.id); setEditing(true); setMessage('') } }
   function patchDraft(change: Partial<Omit<Scene, 'id'>>) { setDraft((current) => ({ ...current, ...change })) }
   async function saveDefinition() {
     const title = draft.title.trim()
     if (!title) { setMessage('Inserisci il nome della scena.'); return }
-    setBusy(true); setMessage('Salvataggio della scena…')
+    setBusy(true); setMessage('')
     try {
       const method = editingSceneId ? 'PUT' : 'POST'
       const path = method === 'PUT' ? `/api/v1/scenes/${encodeURIComponent(editingSceneId!)}` : '/api/v1/scenes'
       const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...draft, title, tags: draft.tags.map((tag) => tag.trim()).filter(Boolean) }) })
       if (!response.ok) throw new Error()
       const saved = await response.json() as Scene
-      await loadScenes(); setSelectedId(saved.id); setEditing(false); setMessage('Scena salvata. La sessione attiva non è stata modificata.')
+      await loadScenes(); setSelectedId(saved.id); setEditing(false); setMessage('')
     } catch { setMessage('Impossibile salvare la scena. Verifica i file scelti e riprova.') }
     finally { setBusy(false) }
   }
   async function saveSessionAs() {
     const title = window.prompt('Nome della nuova scena')?.trim()
     if (!title) return
-    setBusy(true); setMessage('Salvataggio esplicito della sessione come nuova scena…')
+    setBusy(true); setMessage('')
     try {
       const response = await fetch('/api/v1/scenes/save-session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, tags: [] }) })
       if (!response.ok) throw new Error()
       const saved = await response.json() as Scene
-      await loadScenes(); setSelectedId(saved.id); setMessage('Sessione salvata come nuova scena.')
+      await loadScenes(); setSelectedId(saved.id); setMessage('')
     } catch { setMessage('Impossibile salvare la sessione come scena.') }
     finally { setBusy(false) }
   }
@@ -79,30 +79,30 @@ export default function SavedScenes({ assets, playlists, online, session, refres
     const { id: _id, ...copy } = structuredClone(selected)
     const title = window.prompt('Nome della copia', `${selected.title} — copia`)?.trim()
     if (!title) return
-    setBusy(true); setMessage('Creazione della copia…')
+    setBusy(true); setMessage('')
     try {
       const response = await fetch('/api/v1/scenes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...copy, title }) })
       if (!response.ok) throw new Error()
       const saved = await response.json() as Scene
-      await loadScenes(); setSelectedId(saved.id); setMessage('Copia della scena creata.')
+      await loadScenes(); setSelectedId(saved.id); setMessage('')
     } catch { setMessage('Impossibile duplicare la scena.') }
     finally { setBusy(false) }
   }
   async function remove() {
     if (!selected || !window.confirm(`Eliminare la scena «${selected.title}»?`)) return
-    setBusy(true); setMessage('Eliminazione della scena…')
-    try { const response = await fetch(`/api/v1/scenes/${encodeURIComponent(selected.id)}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setSelectedId(''); await loadScenes(); setMessage('Scena eliminata.') }
+    setBusy(true); setMessage('')
+    try { const response = await fetch(`/api/v1/scenes/${encodeURIComponent(selected.id)}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setSelectedId(''); await loadScenes(); setMessage('') }
     catch { setMessage('Impossibile eliminare la scena.') }
     finally { setBusy(false) }
   }
   async function activate() {
     if (!selected) return
-    setBusy(true); setMessage('Preparazione della scena richiesta…')
+    setBusy(true); setMessage('')
     try {
       const response = await fetch(`/api/v1/scenes/${encodeURIComponent(selected.id)}/activate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       const result = await response.json() as { status?: string; code?: string }
       if (!response.ok || ['rejected', 'failed', 'uncertain'].includes(result.status ?? '')) throw new Error(result.code ?? 'errore')
-      setMessage(result.status === 'applied' ? 'Scena applicata dal motore. Questo stato non conferma l’audio udibile.' : 'Preparazione accettata; verifica dello stato in corso…')
+      setMessage('')
       await refresh()
     } catch (error) { const code = error instanceof Error ? error.message : ''; setMessage(`Attivazione non completata${code && code !== 'errore' ? `: ${sceneErrors[code] ?? 'verifica i file e le impostazioni della scena.'}` : '.'}`) }
     finally { setBusy(false) }
@@ -138,7 +138,7 @@ export default function SavedScenes({ assets, playlists, online, session, refres
       </div>
       <div className="scene-subsection"><h3>Missaggio</h3><div className="scene-gains">{(['master_gain', 'music_gain', 'effects_gain', 'ambience_gain'] as const).map((key) => <Gain key={key} label={{ master_gain: 'Volume generale', music_gain: 'Musica', effects_gain: 'Effetti', ambience_gain: 'Ambienti' }[key]} value={draft.mix[key]} onChange={(value) => patchDraft({ mix: { ...draft.mix, [key]: value } })} />)}</div></div>
       <label>Dissolvenza all’attivazione: {draft.transition_ms / 1000}s<input type="range" min="0" max="10000" step="250" value={draft.transition_ms} onChange={(event) => patchDraft({ transition_ms: Number(event.target.value) })} /></label>
-      <div className="scene-actions"><button className="action" disabled={!online || busy} onClick={() => void saveDefinition()}>Salva definizione</button><button className="secondary" disabled={busy} onClick={() => { setEditing(false); setMessage('Modifiche annullate.') }}>Annulla</button></div>
+      <div className="scene-actions"><button className="action" disabled={!online || busy} onClick={() => void saveDefinition()}>Salva definizione</button><button className="secondary" disabled={busy} onClick={() => { setEditing(false); setMessage('') }}>Annulla</button></div>
     </div>}
     {message && <p className="result" role="status">{message}</p>}
   </section>
