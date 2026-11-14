@@ -1,0 +1,22 @@
+[Unit]
+Description=SoundHub audio engine
+After=network.target sound.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@APPDIR@
+Environment=PYTHONPATH=@APPDIR@/backend
+EnvironmentFile=/etc/soundhub/soundhub.env
+# Private runtime directory: the engine creates the PCM FIFO and its control socket here.
+RuntimeDirectory=soundhub
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=no
+ExecStart=@APPDIR@/.venv-pi/bin/python -m soundhub_api.engine --socket /run/soundhub/engine.sock --schema contracts/v1/schema.json --data-dir @APPDIR@/data --runtime-directory /run/soundhub --media-root ${SOUNDHUB_MEDIA_ROOT}
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

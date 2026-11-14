@@ -1,0 +1,22 @@
+[Unit]
+Description=SoundHub Snapcast server
+# The engine owns the PCM FIFO; restarting it recreates the pipe, so Snapserver follows it.
+Requires=soundhub-engine.service
+After=soundhub-engine.service network-online.target
+PartOf=soundhub-engine.service
+Wants=network-online.target
+# The distribution service would compete for TCP 1704; never run both.
+Conflicts=snapserver.service
+
+[Service]
+Type=simple
+User=@USER@
+# Wait until the engine has created the FIFO before Snapserver opens it for reading.
+ExecStartPre=/bin/sh -c 'i=0; while [ "$i" -lt 100 ]; do [ -p /run/soundhub/audio.pcm ] && exit 0; i=$((i+1)); sleep 0.1; done; exit 1'
+ExecStart=/usr/bin/snapserver --config /etc/soundhub/snapserver.conf
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

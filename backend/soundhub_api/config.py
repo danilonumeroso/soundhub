@@ -38,6 +38,17 @@ class Settings(BaseSettings):
     engine_schema_path: Path = PROJECT_ROOT / "contracts" / "v1" / "schema.json"
     snapcast_jsonrpc_url: str | None = None
     frontend_origin: str | None = None
+    # No authentication exists yet: true lets any host on the network send control commands.
+    allow_lan: bool = False
+    # Built frontend (vite `dist`) served by the API itself on the same origin; unset in development.
+    frontend_dist: Path | None = None
+
+    @field_validator("frontend_dist", mode="before")
+    @classmethod
+    def validate_frontend_dist(cls, value):
+        if value is None or value == "":
+            return None
+        return value
 
     @field_validator("frontend_origin")
     @classmethod

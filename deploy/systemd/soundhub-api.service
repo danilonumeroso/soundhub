@@ -1,0 +1,29 @@
+[Unit]
+Description=SoundHub API and web interface
+Requires=soundhub-engine.service
+After=soundhub-engine.service soundhub-snapserver.service
+# The API connects to the engine socket only at startup, so it restarts with the engine.
+PartOf=soundhub-engine.service
+Wants=soundhub-snapserver.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@APPDIR@
+Environment=PYTHONPATH=@APPDIR@/backend
+Environment=SOUNDHUB_ENVIRONMENT=production
+Environment=SOUNDHUB_HOST=127.0.0.1
+Environment=SOUNDHUB_PORT=8000
+Environment=SOUNDHUB_ENGINE_SOCKET_PATH=/run/soundhub/engine.sock
+Environment=SOUNDHUB_DATA_DIR=@APPDIR@/data
+Environment=SOUNDHUB_SNAPCAST_JSONRPC_URL=http://127.0.0.1:1780/jsonrpc
+Environment=SOUNDHUB_FRONTEND_DIST=@APPDIR@/frontend/dist
+EnvironmentFile=/etc/soundhub/soundhub.env
+ExecStartPre=/bin/sh -c 'i=0; while [ "$i" -lt 100 ]; do [ -S /run/soundhub/engine.sock ] && exit 0; i=$((i+1)); sleep 0.1; done; exit 1'
+ExecStart=@APPDIR@/.venv-pi/bin/python -m soundhub_api
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

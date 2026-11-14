@@ -19,9 +19,13 @@ from soundhub_api.scenes import SceneStore
 
 
 def _check_local_mutation(request: Request) -> None:
-    """Limit the temporary unauthenticated controller to same-origin loopback."""
+    """Limit the temporary unauthenticated controller to same-origin loopback.
+
+    SOUNDHUB_ALLOW_LAN=1 lifts only the loopback host requirement (anyone on the network can then
+    control playback); the same-origin check below still rejects cross-site browser requests.
+    """
     host = (request.url.hostname or "").lower()
-    if host not in {"127.0.0.1", "localhost", "::1"}:
+    if host not in {"127.0.0.1", "localhost", "::1"} and not request.app.state.allow_lan:
         raise HTTPException(403, "local_only")
     origin = request.headers.get("origin")
     if origin:
@@ -87,6 +91,7 @@ def create_app(settings_override=None, coordinator_override=None, receiver_contr
 
     app = FastAPI(title="SoundHub API", version="0.1.0", description="Local API for controlling a shared audio atmosphere.", lifespan=lifespan)
     app.state.frontend_origin = settings.frontend_origin
+    app.state.allow_lan = settings.allow_lan
 
     class CommandRequest(BaseModel):
         command_id: str = Field(default_factory=lambda: str(uuid4()), min_length=1)
@@ -353,6 +358,12 @@ def create_app(settings_override=None, coordinator_override=None, receiver_contr
         except ConnectionError as error:
             raise HTTPException(503, "engine_unavailable") from error
         return result or {"command_id": body.command_id, "status": "uncertain", "code": "outcome_unknown"}
+
+    # Registered last so every /api route wins; serves the built UI on the same origin as the API.
+    if settings.frontend_dist is not None and (settings.frontend_dist / "index.html").is_file():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/", StaticFiles(directory=settings.frontend_dist, html=True), name="ui")
 
     return app
 
