@@ -1,7 +1,10 @@
 """Engine-owned ordered queue; preparation runs outside the audio scheduler."""
 import asyncio
+import logging
 import random
 from uuid import uuid4
+
+logger = logging.getLogger(__name__)
 
 
 class Player:
@@ -190,6 +193,7 @@ class Player:
                         self.engine.revision += 1
                         self.complete()
                     except Exception as error:
+                        logger.warning('Player could not start asset %s: %s', identifier, getattr(error, 'code', error), exc_info=True)
                         if stream is not None and stream is not pipeline.music and stream is not pipeline.outgoing:
                             stream.close()
                         if token == self.generation:

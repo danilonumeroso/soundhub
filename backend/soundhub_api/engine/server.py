@@ -1,11 +1,15 @@
 """Async Unix IPC outside the protocol state machine."""
 import asyncio
 from collections import deque, OrderedDict
+import logging
 import os
 import socket
+import time
 from pathlib import Path
 
 from .protocol import InvalidFrame, encode
+
+logger = logging.getLogger(__name__)
 
 
 class Server:
@@ -37,13 +41,20 @@ class Server:
                 queue.put_nowait(event)
             except asyncio.QueueFull:
                 # Disconnect forces a resnapshot; never silently omit a terminal event.
+                logger.warning('Dropping IPC client: event queue full or event too large (event=%s)', event.get('type'))
                 writer.close()
                 del self.clients[writer]
 
     async def write(self, writer, queue):
-        while True:
-            writer.write(encode(await queue.get()))
-            await asyncio.wait_for(writer.drain(), 5)
+        try:
+            while True:
+                writer.write(encode(await queue.get()))
+                await asyncio.wait_for(writer.drain(), 5)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning('IPC client write failed; closing the connection', exc_info=True)
+            raise
 
     def finish_preparation(self, command, code):
         prepared = self.engine.prepared.pop(command["command_id"], None)
@@ -52,6 +63,7 @@ class Server:
         self.engine.scene_tokens.pop(command['command_id'], None)
         if self.engine.session['pending_scene_command_id'] == command['command_id']:
             self.engine.session['pending_scene_command_id'] = None
+        logger.warning('Command %s %s rejected during preparation: %s', command['type'], command['command_id'][:8], code)
         result = self.engine.result(command, "rejected", code)
         original, _, expiry = self.engine.recent[command["command_id"]]
         self.engine.recent[command["command_id"]] = (original, result, expiry)
@@ -59,6 +71,7 @@ class Server:
         self.publish(self.engine.snapshot())
 
     async def prepare_command(self, command, group, generation):
+        started = time.monotonic()
         try:
             async with self.preparation_lock:
                 if generation != self.generations[group] or self.closing:
@@ -115,6 +128,7 @@ class Server:
                                 prepared.close()
                         raise
                     except Exception as error:
+                        logger.warning('Preparing %s %s failed: %s', command['type'], command['command_id'][:8], getattr(error, 'code', error), exc_info=True)
                         prepared = getattr(error, 'code', str(error)) or 'asset_not_ready'
                     self.engine.prepared[command['command_id']] = prepared
                     del prepared, worker
@@ -144,6 +158,7 @@ class Server:
                             prepared.close()
                             raise
                     except Exception:
+                        logger.warning('Preparing play_asset %s failed', command['command_id'][:8], exc_info=True)
                         samples = None
                     if samples is not None:
                         self.engine.prepared[command['command_id']] = samples
@@ -153,12 +168,14 @@ class Server:
             if generation != self.generations[group] or self.closing:
                 self.finish_preparation(command, "command_superseded")
             else:
+                logger.info('Prepared %s %s in %.2fs', command['type'], command['command_id'][:8], time.monotonic() - started)
                 self.engine.queue.append(command)
         except asyncio.CancelledError:
             self.finish_preparation(command, "command_superseded")
             raise
         except Exception as error:
             code = getattr(error, 'code', str(error))
+            logger.error('Preparing %s %s raised %s', command['type'], command['command_id'][:8], code, exc_info=True)
             self.finish_preparation(command, code if code in {'asset_not_ready', 'asset_unavailable', 'decoder_capacity', 'invalid_payload', 'effect_too_long'} else 'asset_not_ready')
 
     def dispatch(self, command):
@@ -168,6 +185,9 @@ class Server:
         kind = command["type"]
         duplicate = command['command_id'] in self.engine.recent
         outcome = self.engine.admit(command)
+        if kind != 'request_snapshot':
+            level = logging.INFO if outcome['status'] == 'accepted' else logging.WARNING
+            logger.log(level, 'Command %s %s: %s%s', kind, command['command_id'][:8], outcome['status'], f" ({outcome['code']})" if outcome.get('code') else '')
         self.publish(outcome)
         if duplicate or outcome["status"] != "accepted":
             return
@@ -210,6 +230,7 @@ class Server:
         queue = asyncio.Queue(self.engine.limits.events)
         self.clients[writer] = queue
         queue.put_nowait(self.engine.snapshot())
+        logger.info('IPC client connected (%d active)', len(self.clients))
         output = asyncio.create_task(self.write(writer, queue))
         output.add_done_callback(lambda _: writer.close())
         try:
@@ -220,17 +241,20 @@ class Server:
                         break
                     command = self.protocol.decode(frame)
                 except InvalidFrame as error:
+                    logger.warning('Invalid IPC frame: %s', error.code)
                     self.diagnostics.append(error.code)
                     if error.command is None:
                         break
                     self.publish(self.engine.result(error.command, 'rejected', error.code))
                     continue
                 except (ValueError, asyncio.LimitOverrunError):
+                    logger.warning('Unreadable IPC frame; closing the connection')
                     self.diagnostics.append('invalid_payload')
                     break
                 self.dispatch(command)
         finally:
             self.clients.pop(writer, None)
+            logger.info('IPC client disconnected (%d active)', len(self.clients))
             output.cancel()
             await asyncio.gather(output, return_exceptions=True)
             writer.close()
@@ -261,9 +285,24 @@ class Server:
                 self.player_task = asyncio.create_task(self.engine.player.run())
 
     async def audio_loop(self):
+        try:
+            await self._audio_loop()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Without this the task would die silently while sources keep running.
+            logger.critical('Audio loop crashed; no more audio is rendered', exc_info=True)
+            raise
+
+    async def _audio_loop(self):
+        last_late_log = 0.
         while True:
             pipeline = self.engine.pipeline
             if pipeline.next_deadline is None or pipeline.clock() >= pipeline.next_deadline:
+                late = 0. if pipeline.next_deadline is None else pipeline.clock() - pipeline.next_deadline
+                if late > .1 and time.monotonic() - last_late_log > 5:
+                    last_late_log = time.monotonic()
+                    logger.warning('Audio loop is running %.0f ms late', late * 1000)
                 events = self.engine.step()
                 pipeline.tick()
                 for event in events:

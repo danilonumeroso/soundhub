@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import logging
 import signal
 from pathlib import Path
 
@@ -37,6 +38,9 @@ async def run(args):
 
 
 def main():
+    from ..config import get_settings
+    # Journald adds timestamps; keep the line format short.
+    logging.basicConfig(level=get_settings().log_level.upper(), format='%(levelname)s %(name)s: %(message)s')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--socket', required=True)
     parser.add_argument('--schema', required=True)
