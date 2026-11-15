@@ -26,9 +26,9 @@ const codeText: Record<string, string> = {
   not_configured: 'Ricevitori non configurati', provider_unavailable: 'Servizio ricevitori non raggiungibile',
   asset_not_ready: 'Brano non disponibile o non pronto', engine_unavailable: 'Motore audio non raggiungibile',
   asset_unavailable: 'File non disponibile o non ancora pronto', asset_not_found: 'File non trovato nella libreria', invalid_payload: 'Comando non valido',
-  voice_limit: 'Tutti gli effetti disponibili sono già in riproduzione', layer_limit: 'Puoi aggiungere al massimo due ambienti',
+  voice_limit: 'Tutti gli effetti disponibili sono già in riproduzione', layer_limit: 'Puoi aggiungere al massimo due sottofondi',
   effect_too_long: 'Questo file è troppo lungo per un effetto', cache_capacity: 'Memoria effetti esaurita', decoder_capacity: 'Motore audio occupato',
-  layer_exists: 'Questo ambiente è già attivo',
+  layer_exists: 'Questo sottofondo è già attivo',
   outcome_unknown: 'Esito non verificabile', unsupported_capability: 'Funzione non supportata dal ricevitore',
   receiver_offline: 'Ricevitore non connesso',
 }
@@ -422,22 +422,22 @@ export default function App() {
               })}</div>}
 
               <details className="more">
-                <summary>Mixer e ambienti</summary>
+                <summary>Mixer e sottofondi</summary>
                 <div className="atmosphere-grid">
                   <div className="card">
                     <h3>Mixer</h3>
                     <div className="atmosphere-controls">
                       {mixSlider('music_gain', 'Musica', 'Volume musica')}
-                      {mixSlider('ambience_gain', 'Ambienti', 'Volume ambienti')}
+                      {mixSlider('ambience_gain', 'Sottofondi', 'Volume sottofondi')}
                       {mixSlider('effects_gain', 'Effetti', 'Volume effetti')}
                       <label className="gain-control-row">Volume al tocco <span>{Math.round(effectGain * 100)}%</span><input aria-label="Volume dei nuovi effetti" type="range" min="0" max="1" step="0.01" value={effectGain} onChange={(event) => setEffectGain(Number(event.target.value))} /></label>
                     </div>
                     <div className="session-actions"><button className="pill" disabled={!online || atmospherePending.includes('stop_session')} onClick={() => void sendAtmosphereCommand('stop_session', { fade_ms: 350 }, 'stop_session')}>Ferma tutta la sessione</button></div>
                   </div>
                   <div className="card">
-                    <h3>Ambienti in ciclo <span className="muted">{activeLayers.length}/2</span></h3>
+                    <h3>Sottofondi <span className="muted">{activeLayers.length}/2</span></h3>
                     {activeLayers.length > 0 && <ul className="active-layers">{activeLayers.map((layer) => <li key={layer.id}><span className="cover" aria-hidden="true" style={coverStyle(layer.asset_id)} /><span className="layer-name">{assets.find((asset) => asset.id === layer.asset_id)?.name ?? 'File non presente in libreria'}</span><button className="pill" disabled={!online || atmospherePending.includes(`layer-${layer.id}`)} onClick={() => void sendAtmosphereCommand('stop_ambience', { layer_id: layer.id, fade_ms: 250 }, `layer-${layer.id}`)}>Rimuovi</button></li>)}</ul>}
-                    {readyAssets.length === 0 ? <p className="notice">Nessun file audio pronto nella libreria.</p> : <div className="add-ambience"><label htmlFor="ambience-select" className="sr-only">Aggiungi ambiente dalla libreria</label><select id="ambience-select" value={ambienceSelection || readyAssets[0]?.id || ''} onChange={(event) => setAmbienceSelection(event.target.value)}>{readyAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select><label className="gain-control">Volume iniziale <span>{Math.round(ambienceGain * 100)}%</span><input aria-label="Volume iniziale ambiente" type="range" min="0" max="1" step="0.01" value={ambienceGain} onChange={(event) => setAmbienceGain(Number(event.target.value))} /></label><button className="pill" disabled={!online || activeLayers.length >= 2 || !ambienceSelection && !readyAssets[0]} onClick={() => { const assetId = ambienceSelection || readyAssets[0]?.id; if (assetId) void sendAtmosphereCommand('start_ambience', { asset_id: assetId, gain: ambienceGain }, `ambience-${assetId}`) }}>Aggiungi ambiente</button></div>}
+                    {readyAssets.length === 0 ? <p className="notice">Nessun file audio pronto nella libreria.</p> : <div className="add-ambience"><label htmlFor="ambience-select" className="sr-only">Aggiungi sottofondo dalla libreria</label><select id="ambience-select" value={ambienceSelection || readyAssets[0]?.id || ''} onChange={(event) => setAmbienceSelection(event.target.value)}>{readyAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select><label className="gain-control">Volume iniziale <span>{Math.round(ambienceGain * 100)}%</span><input aria-label="Volume iniziale sottofondo" type="range" min="0" max="1" step="0.01" value={ambienceGain} onChange={(event) => setAmbienceGain(Number(event.target.value))} /></label><button className="pill" disabled={!online || activeLayers.length >= 2 || !ambienceSelection && !readyAssets[0]} onClick={() => { const assetId = ambienceSelection || readyAssets[0]?.id; if (assetId) void sendAtmosphereCommand('start_ambience', { asset_id: assetId, gain: ambienceGain }, `ambience-${assetId}`) }}>Aggiungi sottofondo</button></div>}
                   </div>
                 </div>
               </details>
