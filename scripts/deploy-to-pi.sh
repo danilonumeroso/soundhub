@@ -18,6 +18,6 @@ rsync -av \
   --exclude='node_modules/' --exclude='coverage/' --exclude='data/' --exclude='.env' --exclude='.env.*' \
   --exclude='*.pem' --exclude='*.key' --exclude='__pycache__/' --exclude='.*cache/' --exclude='*.egg-info/' \
   --exclude='*.tsbuildinfo' --exclude='*.sqlite*' --exclude='*.db' --exclude='*.sock' --exclude='*.fifo' --exclude='*.log' \
-  --exclude='.design-tmp/' \
+  --exclude='.design-tmp/' --exclude='sounds/' \
   ./ "$TARGET":soundhub/
 echo "Deployed to $TARGET:soundhub (frontend/dist included)."
