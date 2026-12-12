@@ -35,3 +35,6 @@ frontend/coverage/
 *.fifo
 *.log
 .DS_Store
+
+# Local notes
+*.local.md

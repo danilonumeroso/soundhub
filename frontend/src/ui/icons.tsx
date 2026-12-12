@@ -34,3 +34,5 @@ export function tileHue(seed: string): number {
   for (let index = 0; index < seed.length; index += 1) hash = (hash * 33 + seed.charCodeAt(index)) >>> 0
   return hash % 360
 }
+export const ChevronUpIcon = () => <Svg size={22}><path d="M6 15l6-6 6 6" /></Svg>
+export const ChevronDownIcon = () => <Svg size={24}><path d="M6 9l6 6 6-6" /></Svg>

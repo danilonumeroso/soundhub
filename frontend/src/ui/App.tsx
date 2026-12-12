@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { coverStyle, LibraryIcon, MusicIcon, MutedIcon, NextIcon, PauseIcon, PlayIcon, PlusIcon, PrevIcon, ReceiversIcon, RepeatIcon, ScenesIcon, ShuffleIcon, SoundboardIcon, StopIcon, tileHue, VolumeIcon } from './icons'
+import { ChevronDownIcon, ChevronUpIcon, coverStyle, HomeIcon, LibraryIcon, MusicIcon, MutedIcon, NextIcon, PauseIcon, PlayIcon, PlusIcon, PrevIcon, ReceiversIcon, RepeatIcon, ScenesIcon, ShuffleIcon, SoundboardIcon, StopIcon, tileHue, VolumeIcon } from './icons'
 import { useCallback, useEffect, useState } from 'react'
 import SavedScenes from './SavedScenes'
 import { uuid } from './uuid'
@@ -36,10 +36,12 @@ const codeText: Record<string, string> = {
 const scanProblem = (scan: Parameters<typeof describeScan>[0]) => scan.status === 'failed' || scan.status === 'cancelled' ? describeScan(scan) : ''
 const explain = (code?: string | null) => code ? (codeText[code] ?? `Operazione non riuscita (${code})`) : 'Comando applicato dal motore; questo non conferma l’audio udibile.'
 const playerStatusText = (status?: string | null) => ({ playing: 'In riproduzione', buffering: 'Preparazione del brano', paused: 'In pausa', idle: 'In attesa', stopped: 'Fermato', ended: 'Fine playlist', degraded: 'Connessione degradata', unavailable: 'Lettore non disponibile' }[status ?? ''] ?? 'Stato non disponibile')
-type View = 'library' | 'scenes' | 'soundboard' | 'receivers' | 'playlist'
-const views: View[] = ['library', 'scenes', 'soundboard', 'receivers', 'playlist']
+type View = 'home' | 'library' | 'scenes' | 'soundboard' | 'receivers' | 'playlist'
+const views: View[] = ['home', 'library', 'scenes', 'soundboard', 'receivers', 'playlist']
+type SceneSummary = { id: string; title: string; tags: string[]; layers: unknown[]; bindings: unknown[]; music: unknown | null }
+type RegiaTab = 'effects' | 'ambience' | 'queue'
 // The page hash keeps the current view across reloads.
-const readView = (): View => views.find((item) => window.location.hash === `#${item}`) ?? 'library'
+const readView = (): View => views.find((item) => window.location.hash === `#${item}`) ?? 'home'
 async function fetchWithTimeout(path: string, init: RequestInit = {}) {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), 15000)
@@ -65,6 +67,20 @@ async function postJSON(path: string, body: unknown) {
 }
 
 export default function App() {
+  const [lightBusy, setLightBusy] = useState(false)
+  const [lightMessage, setLightMessage] = useState('')
+  async function controlLight(action: 'music' | 'off') {
+    setLightBusy(true)
+    setLightMessage('')
+    try {
+      const { response } = await postJSON('/api/v1/wled/' + action, {})
+      if (response.status === 503) setLightMessage('Configura SOUNDHUB_WLED_URL sul server.')
+      else if (!response.ok) setLightMessage('Comando luci non riuscito. Controlla la connessione a WLED.')
+      else setLightMessage(action === 'music' ? 'WLED ha accettato il preset musicale.' : 'WLED ha accettato lo spegnimento.')
+    } catch {
+      setLightMessage('Server non raggiungibile.')
+    } finally { setLightBusy(false) }
+  }
   const [health, setHealth] = useState<Health | null>(null)
   const [receivers, setReceivers] = useState<ReceiverList | null>(null)
   const [message, setMessage] = useState('')
@@ -84,6 +100,10 @@ export default function App() {
   const [atmospherePending, setAtmospherePending] = useState<string[]>([])
   const [atmosphereMessage, setAtmosphereMessage] = useState('')
   const [view, setView] = useState<View>(() => readView())
+  const [scenes, setScenes] = useState<SceneSummary[]>([])
+  const [regiaOpen, setRegiaOpen] = useState(false)
+  const [regiaTab, setRegiaTab] = useState<RegiaTab>('effects')
+  const [scenePending, setScenePending] = useState('')
   // The engine reports the position only on each poll; between polls the bar advances locally (display only).
   const [playerAt, setPlayerAt] = useState(0)
   const [, setClock] = useState(0)
@@ -136,6 +156,11 @@ export default function App() {
         setPlaylists(nextPlaylists)
         setSelectedPlaylistId((current) => nextPlaylists.some((playlist) => playlist.id === current) ? current : nextPlaylists[0]?.id ?? '')
       }
+      // Scenes feed the home shelf and the quick switch in the control view; failures leave the old list.
+      try {
+        const scenesResponse = await fetch('/api/v1/scenes', { signal })
+        if (scenesResponse.ok) setScenes(((await scenesResponse.json()) as { scenes?: SceneSummary[] }).scenes ?? [])
+      } catch { /* keep the previous list */ }
     } catch {
       setHealth(null)
       setReceivers(null)
@@ -249,6 +274,18 @@ export default function App() {
     await sendCommand('set_queue', { entries: playlist.entries, current_entry_id: playlist.entries[0].id })
   }
 
+  async function activateScene(id: string) {
+    if (scenePending) return
+    setScenePending(id); setMessage('')
+    try {
+      const { response, result } = await postJSON(`/api/v1/scenes/${encodeURIComponent(id)}/activate`, {})
+      const outcome = result as CommandResult
+      if (!response.ok || ['rejected', 'failed', 'uncertain'].includes(outcome.status)) setMessage(`Scena non attivata: ${explain(outcome.code ?? 'outcome_unknown')}`)
+      else await refresh()
+    } catch { setMessage(explain('outcome_unknown')) }
+    finally { setScenePending('') }
+  }
+
   async function seek(position: number) { await sendCommand('seek_music', { position_seconds: position }) }
   async function playbackOptions(change: { loop?: 'off' | 'track' | 'playlist'; shuffle?: boolean; crossfade_seconds?: number }) {
     if (busy) return
@@ -333,7 +370,22 @@ export default function App() {
     </label>
   )
 
+  // Effect pads and active background loops are shown both in Soundboard and in the control view.
+  const padItems = (atmosphere?.bindings?.length ? atmosphere.bindings.map((binding) => ({ asset: assets.find((item) => item.id === binding.asset_id), binding })) : effectAssets.map((asset) => ({ asset, binding: null })))
+    .filter((item): item is { asset: Asset; binding: NonNullable<typeof item.binding> } | { asset: Asset; binding: null } => Boolean(item.asset))
+  const pads = padItems.length === 0 ? <p className="notice">Nessun effetto pronto. Aggiungi file audio di massimo 10 secondi nella cartella sorgente.</p> : <div className="soundboard-grid">{padItems.map(({ asset, binding }) => {
+    const pending = atmospherePending.includes(`effect-${binding?.id ?? asset.id}`)
+    const label = binding?.label ?? asset.name
+    const hue = tileHue(asset.id)
+    return <button className={`sound-tile ${pending ? 'pending' : ''}`} style={{ '--tile': `hsl(${hue} 45% 22%)` } as CSSProperties} key={binding?.id ?? asset.id} disabled={!online} aria-label={`Riproduci effetto ${label}`} onClick={() => void sendAtmosphereCommand('trigger_effect', { asset_id: asset.id, gain: binding?.gain ?? effectGain }, `effect-${binding?.id ?? asset.id}`)}><strong>{label}</strong><small>{formatTime(asset.duration_seconds ?? 0)}</small></button>
+  })}</div>
+  const layerList = activeLayers.length > 0 && <ul className="active-layers">{activeLayers.map((layer) => <li key={layer.id}><span className="cover" aria-hidden="true" style={coverStyle(layer.asset_id)} /><span className="layer-name">{assets.find((asset) => asset.id === layer.asset_id)?.name ?? 'File non presente in libreria'}</span><button className="pill" disabled={!online || atmospherePending.includes(`layer-${layer.id}`)} onClick={() => void sendAtmosphereCommand('stop_ambience', { layer_id: layer.id, fade_ms: 250 }, `layer-${layer.id}`)}>Rimuovi</button></li>)}</ul>
+  const activeScene = scenes.find((scene) => scene.id === atmosphere?.selected_scene_id)
+  const sceneSubtitle = (scene: SceneSummary) => [scene.music ? 'Musica' : null, scene.layers.length ? `${scene.layers.length} ${scene.layers.length === 1 ? 'sottofondo' : 'sottofondi'}` : null, scene.bindings.length ? `${scene.bindings.length} effetti` : null].filter(Boolean).join(' · ') || 'Scena vuota'
+  const queueEntries = player?.queue ?? []
+
   const nav: Array<{ id: View; label: string; icon: ReactNode }> = [
+    { id: 'home', label: 'Home', icon: <HomeIcon /> },
     { id: 'library', label: 'Libreria', icon: <LibraryIcon /> },
     { id: 'scenes', label: 'Scene', icon: <ScenesIcon /> },
     { id: 'soundboard', label: 'Soundboard', icon: <SoundboardIcon /> },
@@ -347,7 +399,7 @@ export default function App() {
       <div className="app-body">
         <nav className="sidebar" aria-label="Navigazione principale">
           <div className="panel nav-panel">
-            <a className="brand" href="#library" aria-label="SoundHub, libreria" onClick={() => go('library')}><span className="brand-mark" aria-hidden="true">S</span><span>SoundHub</span></a>
+            <a className="brand" href="#home" aria-label="SoundHub, home" onClick={() => go('home')}><span className="brand-mark" aria-hidden="true">S</span><span>SoundHub</span></a>
             {nav.map((item) => <a key={item.id} className={`nav-item ${view === item.id ? 'active' : ''}`} href={`#${item.id}`} aria-current={view === item.id ? 'page' : undefined} onClick={() => go(item.id)}>{item.icon}{item.label}</a>)}
           </div>
           <div className="panel playlist-nav">
@@ -380,6 +432,34 @@ export default function App() {
           </header>
           {(message || scanMessage) && <p className="result" role="status">{scanMessage || message}</p>}
 
+          {view === 'home' && <section aria-label="Home" className="home">
+            <div className="shelf-block">
+              <div className="shelf-heading"><div><span className="muted small">Pronte da avviare</span><h2>Le tue scene</h2></div><a className="pill small" href="#scenes" onClick={() => go('scenes')}>Gestisci</a></div>
+              {scenes.length === 0 ? <p className="notice">Nessuna scena salvata. Creane una in Scene.</p> : <div className="shelf">{scenes.map((scene) => {
+                const live = scene.id === atmosphere?.selected_scene_id
+                return <button key={scene.id} className="scene-tile" disabled={!online || Boolean(scenePending)} aria-label={`Attiva la scena ${scene.title}`} onClick={() => void activateScene(scene.id)}>
+                  <span className="scene-art" style={{ '--tile': `hsl(${tileHue(scene.id)} 45% 28%)` } as CSSProperties}>
+                    <span className="scene-initial" aria-hidden="true">{scene.title.slice(0, 1).toUpperCase()}</span>
+                    {live && <span className="live-tag">In onda</span>}
+                    <span className="art-play" aria-hidden="true">{scenePending === scene.id ? '…' : <PlayIcon size={18} />}</span>
+                  </span>
+                  <strong>{scene.title}</strong>
+                  <span className="muted small">{sceneSubtitle(scene)}</span>
+                </button>
+              })}</div>}
+            </div>
+            <div className="shelf-block">
+              <div className="shelf-heading"><div><span className="muted small">Dalla cartella del Pi</span><h2>Ascolto rapido</h2></div><a className="pill small" href="#library" onClick={() => go('library')}>Libreria</a></div>
+              {readyAssets.length === 0 ? <p className="notice">Nessun brano pronto.</p> : <div className="quick-grid">{readyAssets.slice(0, 12).map((asset) => {
+                const current = asset.id === player?.current_asset_id
+                return <button key={asset.id} className={`quick-row ${current ? 'current' : ''}`} disabled={!online || scanning} aria-label={`Riproduci ${asset.name}`} onClick={() => void sendCommand('play_asset', { asset_id: asset.id })}>
+                  <span className="cover" aria-hidden="true" style={coverStyle(asset.id)} />
+                  <span className="quick-text"><strong>{asset.name}</strong><span className="muted small">{asset.duration_seconds == null ? '—:—' : formatTime(asset.duration_seconds)}</span></span>
+                </button>
+              })}</div>}
+            </div>
+          </section>}
+
           {view === 'library' && <section aria-label="Libreria">
             {!online && !library ? <p className="notice">Server non raggiungibile.</p> : library && !library.root_available ? <p className="notice">La cartella della libreria non è disponibile.</p> : library && assets.length === 0 ? <p className="notice">La libreria è vuota. Aggiungi file audio nella cartella sorgente e premi Aggiorna.</p> : null}
             {assets.length > 0 && <ul className="track-list">{assets.map((asset, index) => {
@@ -409,17 +489,20 @@ export default function App() {
             </>}
           </section>}
 
+          {view === 'scenes' && <section className="panel" aria-label="Luci WLED">
+            <h2>Luci WLED</h2>
+            <p>Il preset musicale segue il suono ricevuto dal controller WLED.</p>
+            <button disabled={lightBusy} onClick={() => void controlLight('music')}>Attiva preset musicale</button>
+            <button disabled={lightBusy} onClick={() => void controlLight('off')}>Spegni luci</button>
+            <p role="status">{lightMessage}</p>
+          </section>}
+
           {view === 'scenes' && <SavedScenes assets={assets} playlists={playlists} online={Boolean(online)} session={atmosphere ?? undefined} refresh={() => refresh()} />}
 
           {view === 'soundboard' && <section aria-label="Soundboard">
             {!player?.session ? <p className="notice">Motore audio non raggiungibile.</p> : <>
               {atmosphere?.mix_error && <p className="notice" role="alert">Errore del motore audio: {codeText[atmosphere.mix_error] ?? 'decodifica o missaggio non riusciti'}.</p>}
-              {effectAssets.length === 0 ? <p className="notice">Nessun effetto pronto. Aggiungi file audio di massimo 10 secondi nella cartella sorgente.</p> : <div className="soundboard-grid">{(atmosphere?.bindings?.length ? atmosphere.bindings.map((binding) => ({ asset: assets.find((item) => item.id === binding.asset_id), binding })) : effectAssets.map((asset) => ({ asset, binding: null }))).filter((item): item is { asset: Asset; binding: NonNullable<typeof item.binding> } | { asset: Asset; binding: null } => Boolean(item.asset)).map(({ asset, binding }) => {
-                const pending = atmospherePending.includes(`effect-${binding?.id ?? asset.id}`)
-                const label = binding?.label ?? asset.name
-                const hue = tileHue(asset.id)
-                return <button className={`sound-tile ${pending ? 'pending' : ''}`} style={{ '--tile': `hsl(${hue} 55% 26%)` } as CSSProperties} key={binding?.id ?? asset.id} disabled={!online} aria-label={`Riproduci effetto ${label}`} onClick={() => void sendAtmosphereCommand('trigger_effect', { asset_id: asset.id, gain: binding?.gain ?? effectGain }, `effect-${binding?.id ?? asset.id}`)}><strong>{label}</strong><small>{formatTime(asset.duration_seconds ?? 0)}</small></button>
-              })}</div>}
+              {pads}
 
               <details className="more">
                 <summary>Mixer e sottofondi</summary>
@@ -436,7 +519,7 @@ export default function App() {
                   </div>
                   <div className="card">
                     <h3>Sottofondi <span className="muted">{activeLayers.length}/2</span></h3>
-                    {activeLayers.length > 0 && <ul className="active-layers">{activeLayers.map((layer) => <li key={layer.id}><span className="cover" aria-hidden="true" style={coverStyle(layer.asset_id)} /><span className="layer-name">{assets.find((asset) => asset.id === layer.asset_id)?.name ?? 'File non presente in libreria'}</span><button className="pill" disabled={!online || atmospherePending.includes(`layer-${layer.id}`)} onClick={() => void sendAtmosphereCommand('stop_ambience', { layer_id: layer.id, fade_ms: 250 }, `layer-${layer.id}`)}>Rimuovi</button></li>)}</ul>}
+                    {layerList}
                     {readyAssets.length === 0 ? <p className="notice">Nessun file audio pronto nella libreria.</p> : <div className="add-ambience"><label htmlFor="ambience-select" className="sr-only">Aggiungi sottofondo dalla libreria</label><select id="ambience-select" value={ambienceSelection || readyAssets[0]?.id || ''} onChange={(event) => setAmbienceSelection(event.target.value)}>{readyAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select><label className="gain-control">Volume iniziale <span>{Math.round(ambienceGain * 100)}%</span><input aria-label="Volume iniziale sottofondo" type="range" min="0" max="1" step="0.01" value={ambienceGain} onChange={(event) => setAmbienceGain(Number(event.target.value))} /></label><button className="pill" disabled={!online || activeLayers.length >= 2 || !ambienceSelection && !readyAssets[0]} onClick={() => { const assetId = ambienceSelection || readyAssets[0]?.id; if (assetId) void sendAtmosphereCommand('start_ambience', { asset_id: assetId, gain: ambienceGain }, `ambience-${assetId}`) }}>Aggiungi sottofondo</button></div>}
                   </div>
                 </div>
@@ -459,10 +542,52 @@ export default function App() {
         </main>
       </div>
 
+      {regiaOpen && <section className="regia" aria-label="Regia">
+        <header className="regia-bar">
+          <button className="icon-button" aria-label="Chiudi la regia" onClick={() => setRegiaOpen(false)}><ChevronDownIcon /></button>
+          <strong className="regia-title">Regia</strong>
+          <span className="muted small regia-receivers"><span className={`dot ${online ? 'online' : ''}`} />{receivers?.devices.filter((device) => device.connected).length ?? 0} ricevitori in ascolto</span>
+          <button className="stop-all" disabled={!online || atmospherePending.includes('stop_session')} onClick={() => void sendAtmosphereCommand('stop_session', { fade_ms: 350 }, 'stop_session')}><StopIcon />Ferma tutto</button>
+        </header>
+        <div className="regia-body">
+          <div className="regia-now">
+            <div className="regia-art" style={{ '--tile': `hsl(${tileHue(activeScene?.id ?? player?.current_asset_id ?? 'soundhub')} 45% 28%)` } as CSSProperties}>
+              <span className="scene-initial" aria-hidden="true">{(activeScene?.title ?? currentAsset?.name ?? 'S').slice(0, 1).toUpperCase()}</span>
+              {activeScene && <span className="live-tag">Scena attiva{atmosphere?.dirty ? ' · modificata' : ''}</span>}
+            </div>
+            <div><h2 className="regia-name">{activeScene?.title ?? currentAsset?.name ?? 'Nessuna scena'}</h2><span className="muted">{activeScene ? currentAsset?.name ?? 'Senza musica' : playerStatusText(player?.status)}</span></div>
+            <div className="regia-transport">
+              <button className="icon-button" aria-label="Brano precedente" disabled={!online || !queueEntries.length} onClick={() => void sendCommand('previous_music')}><PrevIcon /></button>
+              <button className="play-button large" aria-label={isPlaying ? 'Pausa' : 'Riprendi'} disabled={!online || !(isPlaying || isPaused)} onClick={toggleMain}>{isPlaying ? <PauseIcon size={28} /> : <PlayIcon size={28} />}</button>
+              <button className="icon-button" aria-label="Brano successivo" disabled={!online || !queueEntries.length} onClick={() => void sendCommand('next_music')}><NextIcon /></button>
+            </div>
+          </div>
+          <div className="regia-side">
+            <div className="tabs" role="tablist">
+              {([['effects', 'Effetti'], ['ambience', 'Sottofondi'], ['queue', 'In coda']] as Array<[RegiaTab, string]>).map(([id, label]) => <button key={id} role="tab" aria-selected={regiaTab === id} className={regiaTab === id ? 'active' : ''} onClick={() => setRegiaTab(id)}>{label}</button>)}
+            </div>
+            <div className="tab-panel" role="tabpanel">
+              {regiaTab === 'effects' && <>{pads}<div className="tab-actions"><button className="pill small" disabled={!online || (atmosphere?.active_effect_ids.length ?? 0) === 0} onClick={() => void sendAtmosphereCommand('stop_effects', { fade_ms: 150 }, 'stop_effects')}>Ferma effetti</button></div></>}
+              {regiaTab === 'ambience' && <>
+                {layerList || <p className="notice">Nessun sottofondo attivo. Aggiungili dalla Soundboard o attiva una scena.</p>}
+                <div className="atmosphere-controls">{mixSlider('music_gain', 'Musica', 'Volume musica')}{mixSlider('ambience_gain', 'Sottofondi', 'Volume sottofondi')}{mixSlider('effects_gain', 'Effetti', 'Volume effetti')}</div>
+              </>}
+              {regiaTab === 'queue' && (queueEntries.length === 0 ? <p className="notice">Coda vuota.</p> : <ol className="queue-list">{queueEntries.map((entry, index) => <li key={entry.id} className={`queue-entry ${entry.id === player?.current_queue_entry_id ? 'current' : ''}`}><span className="queue-number">{index + 1}</span><span className="queue-name">{assets.find((asset) => asset.id === entry.asset_id)?.name ?? 'File non presente in libreria'}</span></li>)}</ol>)}
+            </div>
+            {scenes.length > 0 && <div className="scene-switch"><span className="muted small">Cambia scena</span><div>{scenes.map((scene) => <button key={scene.id} className={`scene-chip ${scene.id === atmosphere?.selected_scene_id ? 'active' : ''}`} disabled={!online || Boolean(scenePending)} onClick={() => void activateScene(scene.id)}><span style={{ background: `hsl(${tileHue(scene.id)} 45% 28%)` }} aria-hidden="true">{scene.title.slice(0, 1).toUpperCase()}</span>{scene.title}</button>)}</div></div>}
+          </div>
+        </div>
+        {atmosphereMessage && <p className="result" role="status">{atmosphereMessage}</p>}
+      </section>}
+
+      <nav className="bottom-nav" aria-label="Navigazione">
+        {nav.filter((item) => item.id !== 'receivers').map((item) => <a key={item.id} className={view === item.id ? 'active' : ''} href={`#${item.id}`} aria-current={view === item.id ? 'page' : undefined} onClick={() => go(item.id)}>{item.icon}<span>{item.label}</span></a>)}
+      </nav>
+
       <section className="playerbar" aria-label="Lettore condiviso">
-        <div className="now-playing">
+        <div className="now-playing" onClick={() => setRegiaOpen(true)}>
           <span className="cover large" aria-hidden="true" style={player?.current_asset_id ? coverStyle(player.current_asset_id) : undefined}>{player?.current_asset_id ? null : <MusicIcon />}</span>
-          <div className="now-text"><strong>{player?.current_asset_id ? currentAsset?.name ?? 'Traccia in riproduzione' : 'Nessuna traccia'}</strong>{(player?.error || outputIssue || (player?.status && !['playing', 'idle', 'stopped'].includes(player.status))) && <span className="muted small">{player?.error ? codeText[player.error] ?? 'Errore del lettore' : outputIssue ? 'Uscita audio non pronta' : playerStatusText(player?.status)}</span>}</div>
+          <div className="now-text"><strong>{player?.current_asset_id ? currentAsset?.name ?? 'Traccia in riproduzione' : 'Nessuna traccia'}</strong>{activeScene && <span className="muted small">Scena {activeScene.title}{activeLayers.length ? ` · ${activeLayers.length} ${activeLayers.length === 1 ? 'sottofondo' : 'sottofondi'}` : ''}</span>}{(player?.error || outputIssue || (player?.status && !['playing', 'idle', 'stopped'].includes(player.status))) && <span className="muted small">{player?.error ? codeText[player.error] ?? 'Errore del lettore' : outputIssue ? 'Uscita audio non pronta' : playerStatusText(player?.status)}</span>}</div>
         </div>
 
         <div className="transport">
@@ -479,6 +604,7 @@ export default function App() {
         <div className="player-side">
           <span className="master"><VolumeIcon />{player?.session ? <input aria-label="Volume generale" type="range" min="0" max="1" step="0.01" value={mix.master_gain} disabled={!online || atmospherePending.includes('mix-master_gain')} onChange={(event) => setPlayer((current) => current?.session ? { ...current, session: { ...current.session, mix: { ...mix, master_gain: Number(event.target.value) } } } : current)} onPointerUp={(event) => void updateMix('master_gain', Number(event.currentTarget.value))} onKeyUp={(event) => void updateMix('master_gain', Number((event.currentTarget as HTMLInputElement).value))} /> : <input aria-label="Volume generale" type="range" min="0" max="1" value="1" disabled readOnly />}</span>
           <button className="icon-button" aria-label="Ferma tutto" title="Ferma tutto" disabled={!online || !hasTrack} onClick={() => void sendCommand('stop_session', { fade_ms: 0 })}><StopIcon /></button>
+          <button className="icon-button" aria-label="Apri la regia" title="Regia" aria-expanded={regiaOpen} onClick={() => setRegiaOpen((open) => !open)}>{regiaOpen ? <ChevronDownIcon /> : <ChevronUpIcon />}</button>
         </div>
       </section>
     </div>

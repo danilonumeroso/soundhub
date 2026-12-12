@@ -19,7 +19,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
-body { margin: 0; min-width: 1100px; background: var(--bg); overflow: hidden; }
+body { margin: 0; background: var(--bg); overflow: hidden; }
 button, a, input, select { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .45; }
@@ -245,3 +245,89 @@ button.receiver-icon:hover:not(:disabled) { background: #33333f; }
 .receiver-volume { flex: 0 0 280px; }
 .player-side { gap: 4px; }
 .scenes-panel { margin-top: 0; }
+
+/* YouTube-Music-like direction: near-black ground, flat surfaces, shelves, full-width player, control view */
+:root { --bg: #030303; --panel: #030303; --card: #181818; --card-hover: #212121; --line: #272727; --muted: #aaaaaa; }
+.app-body { gap: 0; padding: 0; }
+.sidebar { flex-basis: 240px; padding: 8px; }
+.panel { background: transparent; }
+.nav-item { gap: 20px; padding: 12px 16px; color: #d0d0d0; }
+.nav-item:hover, .nav-item.active { background: #212121; color: #fff; }
+.playlist-nav { border-top: 1px solid var(--line); border-radius: 0; }
+.content { background: var(--bg); border-radius: 0; }
+.content-bar { background: linear-gradient(180deg, var(--bg) 70%, transparent); }
+.pill.small { display: inline-flex; align-items: center; }
+
+.home { display: flex; flex-direction: column; gap: 36px; }
+.shelf-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.shelf-heading h2 { margin-top: 4px; font-size: 28px; letter-spacing: -.01em; }
+.shelf { display: flex; gap: 20px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+.scene-tile { flex: 0 0 180px; display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; color: inherit; background: none; text-align: left; }
+.scene-tile strong { margin-top: 4px; font-size: 15px; }
+.scene-art, .regia-art { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 10px; background: var(--tile, #2a2a2a); }
+.scene-initial { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 72px; font-weight: 700; color: #ffffffcc; }
+.regia-art .scene-initial { font-size: 160px; }
+.live-tag { position: absolute; left: 10px; top: 10px; padding: 4px 8px; border-radius: 6px; background: #000000a0; font-size: 12px; font-weight: 600; }
+.art-play { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #000000a0; opacity: 0; transition: opacity .12s; }
+.scene-tile:hover .art-play, .scene-tile:focus-visible .art-play { opacity: 1; }
+.quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 24px; }
+.quick-row { display: flex; align-items: center; gap: 14px; padding: 8px; border: 0; border-radius: 8px; color: inherit; background: none; text-align: left; }
+.quick-row:hover:not(:disabled) { background: #1d1d1d; }
+.quick-row .cover { flex-basis: 48px; width: 48px; height: 48px; border-radius: 6px; }
+.quick-row.current strong { color: var(--accent); }
+.quick-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.quick-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+
+/* Player bar: full width, progress as a thin line on its top edge */
+.playerbar { position: relative; flex-basis: 76px; background: #212121; }
+.seek-control input { position: absolute; left: 0; right: 0; top: -8px; width: 100%; height: 16px; margin: 0; }
+.seek-control { max-width: none; justify-content: center; }
+.now-playing { cursor: pointer; }
+
+/* Control view (regia) */
+.regia { position: fixed; inset: 0 0 76px; z-index: 10; display: flex; flex-direction: column; overflow-y: auto; background: #140e09; }
+.regia-bar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; }
+.regia-title { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; }
+.regia-receivers { display: flex; align-items: center; gap: 8px; }
+.stop-all { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; min-height: 40px; padding: 0 18px; border: 0; border-radius: 20px; color: #140e09; background: #f1f1f1; font-weight: 600; }
+.regia-body { flex: 1; display: flex; flex-wrap: wrap; gap: 40px; padding: 16px 40px 32px; }
+.regia-now { flex: 1 1 340px; max-width: 460px; display: flex; flex-direction: column; gap: 18px; }
+.regia-name { margin: 0; font-size: 32px; }
+.regia-transport { display: flex; justify-content: center; align-items: center; gap: 18px; }
+.play-button.large { width: 64px; height: 64px; }
+.regia-side { flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.tabs { display: flex; border-bottom: 1px solid #3a2c20; }
+.tabs button { flex: 1; min-height: 52px; border: 0; border-bottom: 2px solid transparent; color: #c9b8a6; background: none; font-size: 14px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.tabs button.active { color: #fff; border-bottom-color: var(--accent); }
+.tab-panel .sound-tile { background: var(--tile, #241a12); }
+.tab-panel .atmosphere-controls { margin-top: 16px; }
+.tab-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.queue-entry.current .queue-name { color: var(--accent); }
+.scene-switch { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.scene-switch > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.scene-chip { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px 0 6px; border: 1px solid #3a2c20; border-radius: 26px; color: #f1f1f1; background: #1d150e; font-weight: 500; }
+.scene-chip.active { border-color: var(--accent); }
+.scene-chip > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-weight: 700; }
+
+/* Phone: bottom navigation, compact player, single column */
+.bottom-nav { display: none; }
+@media (max-width: 760px) {
+  .sidebar { display: none; }
+  .content { padding: 0 16px 24px; }
+  .content-bar h1 { font-size: 24px; }
+  .bottom-nav { order: 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: 60px; border-top: 1px solid var(--line); background: #0f0f0f; }
+  .bottom-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 11px; font-weight: 500; }
+  .bottom-nav a.active { color: #fff; }
+  .playerbar { order: 2; flex-basis: 64px; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 0 8px 0 12px; }
+  .transport-controls > :not(.play-button), .seek-control .tabular, .master, .player-side > button[aria-label="Ferma tutto"] { display: none; }
+  .play-button { width: 44px; height: 44px; }
+  .regia { inset: 0 0 124px; }
+  .regia-body { padding: 8px 16px 24px; gap: 20px; }
+  .regia-now { max-width: none; }
+  .regia-art { width: 220px; align-self: center; }
+  .regia-art .scene-initial { font-size: 96px; }
+  .regia-receivers { display: none; }
+  .soundboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scene-tile { flex-basis: 148px; }
+  .result { bottom: 140px; max-width: calc(100vw - 32px); }
+}
