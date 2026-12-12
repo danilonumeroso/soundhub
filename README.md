@@ -1,6 +1,19 @@
 # SoundHub
 
-SoundHub is a local web controller for a shared home audio atmosphere. The current playback slice indexes an existing music folder without copying or changing its files, and connects a persistent library and Italian Play/Pause/Resume/Stop controls to a separate PCM engine and replaceable output port. Snapcast is the first distribution adapter; the user reported one smooth audible hardware trial, with broader hardware acceptance still open.
+SoundHub is a local web controller for home audio. Its Italian interface lets you build playlists, mix music with looping backgrounds and short effects, and save the setup as a scene. A separate audio engine renders the mix and sends it to receivers through Snapcast.
+
+## Playback and scenes
+
+- **Music** — Play saved playlists, navigate the queue, seek, repeat, shuffle and crossfade between tracks.
+- **Sottofondi** — Layer up to two looping backgrounds under the music. Pausing the music keeps the backgrounds and effects playing.
+- **Effects** — Trigger short sounds from the soundboard. The mixer supports up to eight overlapping effect voices, with a ten-second limit per effect.
+- **Scenes** — Save music, backgrounds, soundboard bindings and mix levels together. Switch scenes with a configurable fade. Live adjustments affect the running mix. You can explicitly save it as a new scene.
+
+One hardware trial produced smooth audible playback according to the user. Raspberry Pi capacity, latency under load and scene transitions still need physical validation. See the [Raspberry listening checklist](docs/raspberry-demo.md#saved-scene-listening-checklist).
+
+## Music-reactive WLED lights
+
+Enable Audio Reactive on the WLED controller and configure its audio input (for example, a microphone near the speaker). Save a preset with an audio-reactive effect. Set `SOUNDHUB_WLED_URL=http://wled.local` and `SOUNDHUB_WLED_MUSIC_PRESET=1` in the API host’s environment or project `.env`, replacing the address and preset number with yours. Restart the API. Under **Scene → Luci WLED**, activate the preset or switch off the lights. WLED analyzes its own audio input and keeps running after the browser closes. The microphone also picks up other sounds in the room.
 
 ## Requirements
 
@@ -35,12 +48,12 @@ Open the Vite URL shown in the terminal. The development server forwards `/api` 
 
 See [docs/setup-raspberry.md](docs/setup-raspberry.md) for the non-destructive Raspberry preflight and deployment decision notes.
 
-For actual file playback, follow [first playback: local file to Android](docs/first-play.md), including FFmpeg/ffprobe, the PCM-enabled engine launch, shared data and media-root paths and a same-user Snapserver FIFO reader. Starting only the API/frontend does not start an audio engine or Snapserver. Configure `SOUNDHUB_MEDIA_ROOT` as the existing music folder on the playback host (default `~/Music/SoundHub`), then refresh the library from the UI. Browser upload is disabled. Existing managed imports remain available; folder sources have no upload-size or managed-library quota. Music uses bounded progressive decoding without copying the whole track into PCM. Saved playlists, queue navigation, seeking, repeat, shuffle and overlap crossfade are available in the player. Scenes and broader hardware acceptance remain outside this slice.
+For actual file playback, follow [first playback: local file to Android](docs/first-play.md), including FFmpeg/ffprobe, the PCM-enabled engine launch, shared data and media-root paths and a same-user Snapserver FIFO reader. Starting only the API/frontend does not start an audio engine or Snapserver. Configure `SOUNDHUB_MEDIA_ROOT` as the existing music folder on the playback host (default `~/Music/SoundHub`), then refresh the library from the UI. Browser upload is disabled. Existing managed imports remain available; folder sources have no upload-size or managed-library quota. Music uses bounded progressive decoding without copying the whole track into PCM.
 
 ## Checks and production frontend build
 
 ```sh
-.venv-dev/bin/python -m pytest backend/tests
+.venv-dev/bin/python -m pytest backend/tests scripts/tests
 .venv-dev/bin/python scripts/check-contracts.py
 ```
 
@@ -54,7 +67,7 @@ The API health endpoint is `GET /api/v1/health`. Optional engine and receiver in
 
 If frontend port 5173 is occupied, start the API with `SOUNDHUB_FRONTEND_ORIGIN=http://127.0.0.1:5174` and the frontend with `npm run dev -- --port 5174 --strictPort`, then open `http://127.0.0.1:5174`. The setting accepts one exact loopback HTTP origin, without a trailing slash; it replaces the default port-5173 allowance. Same-origin API requests remain allowed. Leave it unset or empty to preserve the default frontend on port 5173 with the API's hostname. For a Mac frontend connected to a Pi API, set this variable on the Pi API process.
 
-`POST /api/v1/commands` uses the v1 coordinator command envelope, extended with `play_asset` for one ready library asset. Effect triggers remain unavailable. `applied` means a state change at an engine block boundary, never confirmed audible output. Receiver control readiness is separate from PCM transport readiness. A sustained transport failure discards stale playback; reconnect requires a fresh Play. Engine restart is idle; library metadata survives.
+`POST /api/v1/commands` accepts v1 coordinator commands for playback, effect triggers and mix changes. An `applied` result records the state change at an engine block boundary. Confirm audible output at the receiver. Receiver control readiness is separate from PCM transport readiness. A sustained transport failure discards stale playback; reconnect requires a fresh Play. Engine restart is idle; library metadata survives.
 
 ## Local data and configuration
 

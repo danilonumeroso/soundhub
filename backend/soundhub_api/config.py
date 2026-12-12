@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     engine_socket_path: Path | None = None
     engine_schema_path: Path = PROJECT_ROOT / "contracts" / "v1" / "schema.json"
     snapcast_jsonrpc_url: str | None = None
+    wled_url: str | None = None
+    wled_music_preset: int = Field(default=1, ge=1, le=250)
     frontend_origin: str | None = None
     # Music is leveled to this integrated loudness (LUFS) so tracks sound equally loud; "off" disables it.
     loudness_target_lufs: float | None = -16.0

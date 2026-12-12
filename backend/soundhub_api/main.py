@@ -7,6 +7,8 @@ import asyncio
 from uuid import uuid4
 from urllib.parse import urlsplit
 
+import httpx
+
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 
@@ -103,6 +105,24 @@ def create_app(settings_override=None, coordinator_override=None, receiver_contr
     class ReceiverControlRequest(BaseModel):
         volume_percent: StrictInt | None = Field(default=None, ge=0, le=100)
         muted: StrictBool | None = None
+
+    @app.post("/api/v1/wled/{action}")
+    async def control_wled(action: str, request: Request):
+        _check_local_mutation(request)
+        if action not in {"music", "off"}:
+            raise HTTPException(404, "unknown_wled_action")
+        if not settings.wled_url:
+            raise HTTPException(503, "wled_unconfigured")
+        state = {"on": True, "ps": settings.wled_music_preset} if action == "music" else {"on": False}
+        try:
+            async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
+                response = await client.post(settings.wled_url.rstrip("/") + "/json/state", json=state)
+                response.raise_for_status()
+                if response.json().get("success") is not True:
+                    raise ValueError("WLED did not acknowledge state")
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, AttributeError):
+            raise HTTPException(502, "wled_command_failed") from None
+        return {"accepted": True}
 
     @app.get("/api/v1/assets", tags=["assets"])
     async def list_assets(request: Request) -> dict[str, object]:
